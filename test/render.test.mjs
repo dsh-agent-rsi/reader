@@ -4,7 +4,8 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { renderArtifact } from '../src/index.mjs'
-import { escapeHtml, escapeJsonForScript, mdCell, mdFence, shellQuote } from '../src/escape.mjs'
+import { escapeHtml, escapeJsonForScript, mdCell, mdFence, psQuote, shellQuote } from '../src/escape.mjs'
+import { buildReplayCommands } from '../src/view.mjs'
 
 const rootDir = fileURLToPath(new URL('..', import.meta.url))
 const fixturesDir = join(rootDir, 'fixtures')
@@ -145,4 +146,71 @@ test('Markdown renderer escapes dynamic backtick fences and table pipes in compa
   const md = renderArtifact(cmp, { format: 'md' })
   assert.ok(md.includes('````text\n'))
   assert.ok(md.includes('pipe \\| here<br>line2'))
+})
+
+test('regression: rendered HTML and Markdown preserve exact seq order when events omit turn/step', () => {
+  const events = [
+    { seq: 0, type: 'turn/start', turn: 1 },
+    { seq: 1, type: 'user/message' },
+    { seq: 2, type: 'step/start', turn: 1, step: 1, hasSnapshot: true },
+    { seq: 3, type: 'request/header' },
+    { seq: 4, type: 'assistant/message' },
+    { seq: 5, type: 'tool/call', tool: 'read_file' },
+    { seq: 6, type: 'tool/result', failed: false },
+    { seq: 7, type: 'step/end', turn: 1, step: 1, hasSnapshot: true },
+    { seq: 8, type: 'turn/end', turn: 1, reason: 'completed' },
+    { seq: 9, type: 'turn/start', turn: 2 },
+    { seq: 10, type: 'step/start', turn: 2, step: 1, hasSnapshot: true },
+    { seq: 11, type: 'assistant/message' },
+    { seq: 12, type: 'step/end', turn: 2, step: 1, hasSnapshot: true },
+    { seq: 13, type: 'turn/end', turn: 2, reason: 'completed' }
+  ]
+  const doc = {
+    schemaVersion: 1,
+    action: 'inspect',
+    id: 'sess-order',
+    store: "/tmp/it's store",
+    count: events.length,
+    at: events.length - 1,
+    events
+  }
+  const html = renderArtifact(doc, { format: 'html' })
+  const md = renderArtifact(doc, { format: 'md' })
+
+  const htmlSeqs = [...html.matchAll(/<div class="seq-gutter">#(\d+)<\/div>/g)].map(m => Number(m[1]))
+  assert.deepEqual(htmlSeqs, events.map(e => e.seq))
+
+  const mdSeqs = [...md.matchAll(/^\| (\d+) \| /gm)].map(m => Number(m[1]))
+  assert.deepEqual(mdSeqs, events.map(e => e.seq))
+
+  // Ensure inline script parses cleanly with shell selector support
+  const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/)
+  assert.ok(scriptMatch)
+  assert.doesNotThrow(() => new Function(scriptMatch[1]))
+})
+
+test('regression: buildReplayCommands preserves --store with Bash and PowerShell quoting', () => {
+  assert.equal(psQuote("it's a path\n"), "'it''s a path'")
+
+  const noStore = buildReplayCommands('session-x', 21)
+  assert.equal(noStore.run.includes('--store'), false)
+  assert.equal(noStore.powershell.run.includes('--store'), false)
+
+  const customStore = "/data/user's replay-store"
+  const withStore = buildReplayCommands('session-x', 21, { store: customStore })
+  assert.equal(withStore.run, "dsh-replay run --id 'session-x' --event 21 --store '/data/user'\\''s replay-store'")
+  assert.equal(withStore.compare, "dsh-replay compare --id 'session-x' --event 21 --store '/data/user'\\''s replay-store' --name variant --inject \"Explain your reasoning concisely.\"")
+  assert.equal(withStore.powershell.run, "dsh-replay run --id 'session-x' --event 21 --store '/data/user''s replay-store'")
+  assert.equal(withStore.powershell.compare, "dsh-replay compare --id 'session-x' --event 21 --store '/data/user''s replay-store' --name variant --inject \"Explain your reasoning concisely.\"")
+
+  const inspectDoc = JSON.parse(loadFixture('inspect.replay.json'))
+  inspectDoc.store = customStore
+  const html = renderArtifact(inspectDoc, { format: 'html' })
+  assert.ok(html.includes('id="cmd-shell"'))
+  assert.ok(html.includes('data-copy-bash='))
+  assert.ok(html.includes('data-copy-ps='))
+  assert.ok(html.includes('--store'))
+
+  const md = renderArtifact(inspectDoc, { format: 'md' })
+  assert.ok(md.includes("--store '/data/user'\\''s replay-store'"))
 })

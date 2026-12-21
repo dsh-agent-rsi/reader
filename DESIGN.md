@@ -64,22 +64,23 @@ UTF-8 JSON ──▶ parseArtifact() ──▶ adapters[] 按匹配顺序探测 
 ```
 
 ### 3.1 v0.1 内置 Adapter：`src/adapters/replay-v1.mjs`
-匹配条件：`data.schemaVersion === 1`，覆盖 `dsh-agent-rsi/replay` v1 全部响应类型：
+匹配条件：`data.schemaVersion === 1`，若携带 `producer` 字段则须为 `"dsh-agent-rsi/replay"`（或 `"replay"`），排除包含 Eval 专属字段（`verdict`、`comparisons`）的产物，并对全部 7 类 action 做严格结构化校验（避免与 `dsh-agent-rsi/eval` 的 `action: "compare"` 撞名）：
 
-| 输入类型 | 匹配特征 | 视图 |
+| 输入类型 | 结构化匹配特征 | 视图 |
 | --- | --- | --- |
-| `compare` | `action === 'compare'` | 视图 A：A/B & A/A 对比工作台（核心） |
-| `inspect` / `replay` | `action === 'inspect' \| 'replay'` | 视图 B：Turn → Step 轨迹时间轴（核心） |
-| `run` | `action === 'run'` | 视图 C1：单分支执行摘要 |
-| `record` | `action === 'record'` | 视图 C2：录制摘要与 checkpoint 表 |
-| `fork` | `action === 'fork'` | 视图 C3：分叉快照元信息 |
-| `recorder` | `action === 'recorder'` | 视图 C4：录制补丁配置摘要 |
-| `error` | `!data.action && data.error` | 视图 C5：错误报告卡 |
+| `compare` | `action === 'compare'` 且含 `parent`、`arms[]`、`comparison.deltas[]` | 视图 A：A/B & A/A 对比工作台（核心） |
+| `inspect` | `action === 'inspect'` 且含 `id`、`events[]`、整数 `count` | 视图 B：顺序状态机轨迹时间轴（核心） |
+| `replay` | `action === 'replay'` 且含 `id`、`events[]`、整数 `count`、`unit` | 视图 B：顺序状态机轨迹时间轴（核心） |
+| `run` | `action === 'run'` 且含 `id`、`parent`、`status`、`mode === 'branch'` | 视图 C1：单分支执行摘要 |
+| `record` | `action === 'record'` 且含 `id`、`checkpoints[]`、`status` | 视图 C2：录制摘要与 checkpoint 表 |
+| `fork` | `action === 'fork'` 且含 `id`、`parent`、`status === 'forked'`、整数 `inherited` | 视图 C3：分叉快照元信息 |
+| `recorder` | `action === 'recorder'` 且含 `patch`、`store`、`root` | 视图 C4：录制补丁配置摘要 |
+| `error` | `!data.action && typeof data.error?.message === 'string'` | 视图 C5：错误报告卡 |
 
-### 3.2 未来扩展点
-- 预留 `src/adapters/eval-v1.mjs` 注册位置。
-- v0.1 **不提前猜测** `eval` 的 JSON schema（当前 `dsh-agent-rsi/eval` 尚无协议定稿）。
-- 无法匹配任何 Adapter 时，不静默吞错：返回明确的格式不匹配提示，并仍提供可折叠的原始 JSON 查看（CLI 模式下对非法 JSON / 不支持的产物以非零退出码报错并输出诊断信息）。
+### 3.2 跨仓库 `producer` 约定与未来扩展点
+- 推荐 `replay` / `eval` / `reader` 后续统一携带显式 `producer` 字段（例如 `"producer": "dsh-agent-rsi/replay"` 与 `"producer": "dsh-agent-rsi/eval"`），`reader` 对旧产物保留结构化识别兼容。
+- 预留 `src/adapters/eval-v1.mjs` 注册位置；M1 遇到 Eval 报告时明确拒绝为不支持的产物，绝不误识别为 Replay 成功报告。
+- 无法匹配任何 Adapter 时，不静默吞错：返回明确的格式不匹配提示（CLI 模式下以非零退出码报错并输出诊断信息）。
 
 ### 3.3 通用「原始 JSON」抽屉
 - 所有视图底部均保留默认折叠的「原始 JSON」面板（HTML 支持一键复制与格式化缩进展示），便于人类随时核对协议原始字段。
@@ -139,13 +140,13 @@ UTF-8 JSON ──▶ parseArtifact() ──▶ adapters[] 按匹配顺序探测 
    - 快捷开关：`仅看快照点`、`仅看工具调用/结果`、`仅看错误`；
    - 文本关键词搜索（实时过滤事件类型、工具名、文本内容）；
    - `全部展开` / `全部折叠`。
-3. **Turn → Step 分层时间轴**：
-   - 将平铺的 `events[]` 按 `turn` → `step` 嵌套分组（缺失 `turn`/`step` 的事件归入顶层「未分组」区块）；
+3. **Turn → Step 顺序状态机时间轴**：
+   - 使用顺序状态机只向当前尾部 Turn/Step 追加事件，绝不按可能缺失的 `turn`/`step` 做全局 `Map` 聚合，严格保证展开后的 `seq` 顺序与原始 `events[]` 完全一致（兼容从 Step 中间开始的 Partial Replay）；
    - 每行左侧保留精确的原始 `seq` 序号，不重排、不丢失任何事件。
    - `tool/call` 显示工具名 `tool`；`tool/result` 若 `failed: true`，标红且默认展开；`turn/end` 显示 `reason`。
 4. **切点高亮与快捷命令**：
    - 任何带 `hasSnapshot: true` 的 `step/start` 或 `step/end` 显示醒目快照徽章；
-   - 提供一键复制按钮，生成对应的后续命令：`dsh-replay run --id <id> --event <seq>` 和 `dsh-replay compare --id <id> --event <seq> --name <label> --inject "<text>"`。
+   - 提供一键复制按钮，自动携带产物中的 `--store`（存在时），并支持切换 Bash / PowerShell 引号格式，生成 `dsh-replay run --id <id> --event <seq> [--store <dir>]` 与 `compare` 命令。
 5. **未导出文本提示**：
    - 若某条 `user/message` / `assistant/message` / `tool/result` 不含 `text` 字段（即上游未传 `--text`），显示温和提示：“文本未导出，可用 `--text` 重新查看”。
 
@@ -165,9 +166,9 @@ UTF-8 JSON ──▶ parseArtifact() ──▶ adapters[] 按匹配顺序探测 
 
 ### 5.1 渲染核心（纯浏览器 + Node 双端兼容）
 - `src/detect.mjs`：BOM 处理、JSON 解析与 Adapter 注册表分发。
-- `src/adapters/replay-v1.mjs`：`replay` v1 协议归一化为统一 ViewModel。
+- `src/adapters/replay-v1.mjs`：`replay` v1 协议归一化为统一 ViewModel（含顺序状态机时间轴与严格结构校验）。
 - `src/diff.mjs`：标准 unified diff 解析器（文件块、hunk、行号与增删标记）与受限行级 diff。
-- `src/escape.mjs`：HTML 转义、`<script type="application/json">` 安全序列化、动态 Markdown 围栏、表格转义与 shell 安全引用。
+- `src/escape.mjs`：HTML 转义、`<script type="application/json">` 安全序列化、动态 Markdown 围栏、表格转义与 Bash/PowerShell 安全引用。
 - `src/view.mjs`：视图格式化与命令生成辅助函数。
 - `src/render-html.mjs`：生成自包含单文件 HTML（内联 CSS、CSP、安全内嵌 JSON 与交互脚本）。
 - `src/render-md.mjs`：生成适合粘贴进 GitHub PR / Issue 的精简 Markdown 摘要（指标表 + `<details>` 折叠 `finalText` 与 diff）。
@@ -181,12 +182,16 @@ dsh-replay compare --id "$ID" --event "$CUT" --name concise --inject "简洁回�
 # 读取文件并输出 Markdown 摘要
 dsh-reader trace.json --format md --out trace.md
 
+# 覆盖已存在的输出文件（仍拒绝覆盖输入文件本身）
+dsh-reader trace.json --out trace.html --force
+
 # 从 stdin 管道输出 Markdown 到 stdout
 dsh-replay inspect --id "$ID" --text | dsh-reader --format md
 ```
-- 命令行签名：`dsh-reader [FILE] [--format html|md] [--out PATH] [--title TEXT]`
+- 命令行签名：`dsh-reader [FILE] [--format html|md] [--out PATH] [--force] [--title TEXT]`
 - 输入源：提供 `FILE` 则读文件，否则从 `stdin` 读取。
 - 格式推断规则：显式 `--format` 优先；否则若 `--out` 以 `.md` / `.markdown` 结尾则用 `md`；其余默认 `html`。
+- 输出安全：始终禁止输入与输出指向同一文件（按真实路径与 `dev`/`ino` 校验，覆盖符号链接与硬链接，即使传 `--force` 也拒绝）；输出文件已存在时需显式 `--force` / `-f`；写入采用同目录临时文件 + 原子 `rename`。
 - 输出目标：提供 `--out` 则写入文件并提示路径，否则写入 `stdout`。
 
 ### 5.3 入口二：零安装静态网页（`web/index.html` → `dist/index.html`，M2）

@@ -177,7 +177,7 @@ function renderTraceMd(artifact, title) {
 
       for (const ev of step.events) {
         if (ev.hasSnapshot === true && d.id) {
-          const cmds = buildReplayCommands(d.id, ev.seq)
+          const cmds = buildReplayCommands(d.id, ev.seq, { store: d.store })
           lines.push(`- Snapshot at \`seq ${ev.seq}\`: \`${cmds.run}\``)
         }
         if (Object.hasOwn(ev, 'text') && typeof ev.text === 'string') {

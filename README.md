@@ -29,14 +29,16 @@ dsh-replay inspect --id "$ID" --text | dsh-reader --format md
 dsh-reader fixtures/inspect.replay.json --title "Session Investigation" --out trace.html
 ```
 
-Options: `dsh-reader [FILE] [--format html|md] [--out PATH] [--title TEXT]`, `--help`, `--version`.
+Options: `dsh-reader [FILE] [--format html|md] [--out PATH] [--force] [--title TEXT]`, `--help`, `--version`.
+
+Output safety: `dsh-reader` refuses to overwrite its input file (even with `--force`, including symlink/hardlink aliases), requires `--force` / `-f` to replace an existing `--out` file, and writes atomically via a sibling temp file.
 
 ## Supported `replay` v1 Artifacts
 
 | `action` | View |
 | --- | --- |
 | `compare` | A/B & A/A workbench: metadata, timing, stability cards, metrics & deltas table (5 separate token fields, `null` shown as `N/A`), side-by-side `finalText` diff, `workspaceDiff` & `crossDiff` unified diff viewer with truncation alerts |
-| `inspect` / `replay` | Nested `Turn -> Step` timeline with exact `seq`, filter bar (snapshots / tools / errors / keyword), snapshot cut-point badges with copyable `dsh-replay` commands, auto-expanded failed tool results, `--text` hint |
+| `inspect` / `replay` | Sequential `Turn -> Step` timeline preserving exact `seq` order, filter bar (snapshots / tools / errors / keyword), Bash/PowerShell copyable `dsh-replay` commands (preserving `--store` when present), auto-expanded failed tool results, `--text` hint |
 | `run` | Single-branch summary, 5 separate token fields, `timing`, `notRestored` banner, `finalText` |
 | `record` | Recording summary, `checkpoints` table, highlighted `missingCheckpoints` table |
 | `fork` | Child session metadata, snapshot info, `notRestored` banner (`modelCalls: 0`) |

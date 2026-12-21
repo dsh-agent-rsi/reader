@@ -27,14 +27,16 @@ dsh-replay inspect --id "$ID" --text | dsh-reader --format md
 dsh-reader fixtures/inspect.replay.json --title "会话排查记录" --out trace.html
 ```
 
-参数：`dsh-reader [FILE] [--format html|md] [--out PATH] [--title TEXT]`、`--help`、`--version`。
+参数：`dsh-reader [FILE] [--format html|md] [--out PATH] [--force] [--title TEXT]`、`--help`、`--version`。
+
+输出安全：始终拒绝覆盖输入文件本身（含符号链接/硬链接，即使传 `--force`）；目标 `--out` 已存在时须显式传 `--force` / `-f`；写入采用同目录临时文件 + 原子替换。
 
 ## 支持的 `replay` v1 产物
 
 | `action` | 视图 |
 | --- | --- |
 | `compare` | A/B & A/A 对比工作台：实验元信息、耗时拆分、稳定性卡片、指标与差值总表（Token 五列独立、`null` 显示 `N/A`）、`finalText` 并排对照与行级差异、`workspaceDiff` 与 `crossDiff` 高亮查看器（含截断告警） |
-| `inspect` / `replay` | `Turn -> Step` 分层时间轴（保留精确 `seq`）、过滤栏（仅快照 / 仅工具 / 仅错误 / 关键词）、快照切点徽章与一键复制命令、失败工具默认展开标红、`--text` 未导出提示 |
+| `inspect` / `replay` | 严格保持原始 `seq` 顺序的 `Turn -> Step` 时间轴、过滤栏（仅快照 / 仅工具 / 仅错误 / 关键词）、支持 Bash/PowerShell 切换并自动携带 `--store` 的复制命令、失败工具默认展开标红、`--text` 未导出提示 |
 | `run` | 单分支执行摘要、五列独立 Token、`timing`、`notRestored` 边界提示与 `finalText` |
 | `record` | 录制摘要、`checkpoints` 列表与置顶 `missingCheckpoints` 告警表 |
 | `fork` | 子会话信息、快照元数据、`notRestored` 边界提示（`modelCalls: 0`） |

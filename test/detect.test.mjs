@@ -148,3 +148,121 @@ test('trace grouping keeps multiple distinct turns and steps with exact seq orde
   assert.equal(trace.data.turns[1].turn, 2)
   assert.equal(trace.data.turns[1].events.map(e => e.seq).join(','), '4,5')
 })
+
+test('regression: timeline state machine preserves exact seq order when events omit turn/step', () => {
+  const events = [
+    { seq: 0, type: 'turn/start', turn: 1 },
+    { seq: 1, type: 'user/message' },
+    { seq: 2, type: 'step/start', turn: 1, step: 1, hasSnapshot: true },
+    { seq: 3, type: 'request/header' },
+    { seq: 4, type: 'assistant/message' },
+    { seq: 5, type: 'tool/call', tool: 'read_file' },
+    { seq: 6, type: 'tool/result', failed: false },
+    { seq: 7, type: 'step/end', turn: 1, step: 1, hasSnapshot: true },
+    { seq: 8, type: 'step/start', turn: 1, step: 2, hasSnapshot: false },
+    { seq: 9, type: 'request/header' },
+    { seq: 10, type: 'assistant/message' },
+    { seq: 11, type: 'tool/call', tool: 'edit_file' },
+    { seq: 12, type: 'tool/result', failed: true },
+    { seq: 13, type: 'step/end', turn: 1, step: 2, hasSnapshot: true },
+    { seq: 14, type: 'step/start', turn: 1, step: 3, hasSnapshot: false },
+    { seq: 15, type: 'request/header' },
+    { seq: 16, type: 'assistant/message' },
+    { seq: 17, type: 'step/end', turn: 1, step: 3, hasSnapshot: true },
+    { seq: 18, type: 'turn/end', turn: 1, reason: 'completed' },
+    { seq: 19, type: 'turn/start', turn: 2 },
+    { seq: 20, type: 'user/message' },
+    { seq: 21, type: 'step/start', turn: 2, step: 1, hasSnapshot: true },
+    { seq: 22, type: 'request/header' },
+    { seq: 23, type: 'assistant/message' },
+    { seq: 24, type: 'tool/call', tool: 'bash' },
+    { seq: 25, type: 'step/end', turn: 2, step: 1, hasSnapshot: true },
+    { seq: 26, type: 'turn/end', turn: 2, reason: 'completed' }
+  ]
+  const trace = detectArtifact({
+    schemaVersion: 1,
+    action: 'inspect',
+    id: 'session-order-regression',
+    count: events.length,
+    at: events.length - 1,
+    events
+  })
+  const flattened = trace.data.turns.flatMap(t => t.steps.flatMap(s => s.events))
+  assert.deepEqual(flattened.map(e => e.seq), events.map(e => e.seq))
+  assert.equal(trace.data.turns.length, 2)
+  assert.equal(trace.data.turns[0].reason, 'completed')
+  assert.equal(trace.data.turns[1].reason, 'completed')
+  assert.equal(trace.data.snapshotsCount, 6)
+  assert.equal(trace.data.toolErrorsCount, 1)
+})
+
+test('regression: partial mid-step replay preserves exact seq order', () => {
+  const events = [
+    { seq: 10, type: 'tool/result', failed: false },
+    { seq: 11, type: 'step/end', turn: 1, step: 2, hasSnapshot: true },
+    { seq: 12, type: 'step/start', turn: 1, step: 3, hasSnapshot: false },
+    { seq: 13, type: 'assistant/message' },
+    { seq: 14, type: 'step/end', turn: 1, step: 3, hasSnapshot: true },
+    { seq: 15, type: 'turn/end', turn: 1, reason: 'completed' }
+  ]
+  const trace = detectArtifact({
+    schemaVersion: 1,
+    action: 'replay',
+    id: 'session-partial-midstep',
+    count: 20,
+    from: 10,
+    at: 15,
+    unit: 'event',
+    returned: 6,
+    requested: 6,
+    partial: false,
+    eventsRead: 6,
+    events
+  })
+  const flattened = trace.data.turns.flatMap(t => t.steps.flatMap(s => s.events))
+  assert.deepEqual(flattened.map(e => e.seq), events.map(e => e.seq))
+})
+
+test('regression: rejects eval compare/evaluate/validate reports and honors producer guard', () => {
+  const evalCompareFail = {
+    schemaVersion: 1,
+    action: 'compare',
+    task: 'fix-login',
+    baseline: 'baseline',
+    verdict: { status: 'fail', score: null, explain: '0/2 treatment arm(s) passed admission gates' },
+    arms: [{ name: 'baseline', verdict: { status: 'pass', score: null, explain: 'ok' }, evaluators: [] }],
+    comparisons: [{ name: 'cand-1', admissionVerdict: { status: 'fail', score: null, explain: 'failed' } }],
+    provenance: { specHash: 'abc', parent: 'p1', armCount: 2, durationMs: 100 }
+  }
+  assert.throws(
+    () => detectArtifact(evalCompareFail),
+    err => err instanceof ReaderError && err.code === 'UNSUPPORTED_ARTIFACT'
+  )
+
+  for (const doc of [
+    { schemaVersion: 1, action: 'evaluate', task: 't', verdict: { status: 'fail' }, evaluators: [] },
+    { schemaVersion: 1, action: 'validate', task: 't', valid: true, evaluatorCount: 1, evaluators: [] },
+    { ...JSON.parse(loadFixture('compare.replay.json')), producer: 'dsh-agent-rsi/eval' },
+    { schemaVersion: 1, action: 'compare' }
+  ]) {
+    assert.throws(
+      () => detectArtifact(doc),
+      err => err instanceof ReaderError && err.code === 'UNSUPPORTED_ARTIFACT'
+    )
+  }
+
+  const withReplayProducer = detectArtifact({
+    ...JSON.parse(loadFixture('compare.replay.json')),
+    producer: 'dsh-agent-rsi/replay'
+  })
+  assert.equal(withReplayProducer.kind, 'compare')
+  assert.equal(withReplayProducer.status, 'completed')
+})
+
+test('regression: compare with missing/unknown arm status never defaults to completed', () => {
+  const cmp = JSON.parse(loadFixture('compare.replay.json'))
+  delete cmp.arms[1].status
+  const artifact = detectArtifact(cmp)
+  assert.equal(artifact.status, 'unknown')
+  assert.equal(artifact.statusTone, 'neutral')
+})

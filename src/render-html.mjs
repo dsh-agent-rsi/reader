@@ -517,10 +517,20 @@ const CLIENT_SCRIPT = `
   }
 
   document.addEventListener('click', function (ev) {
-    var btn = ev.target && ev.target.closest ? ev.target.closest('[data-copy-text]') : null;
+    var btn = ev.target && ev.target.closest ? ev.target.closest('[data-copy-text], [data-copy-bash], [data-copy-ps]') : null;
     if (btn) {
       ev.preventDefault();
-      copyText(btn.getAttribute('data-copy-text') || '', btn);
+      var shellSel = document.getElementById('cmd-shell');
+      var shellMode = shellSel ? shellSel.value : 'bash';
+      var text = '';
+      if (shellMode === 'ps' && btn.hasAttribute('data-copy-ps')) {
+        text = btn.getAttribute('data-copy-ps') || '';
+      } else if (btn.hasAttribute('data-copy-bash')) {
+        text = btn.getAttribute('data-copy-bash') || '';
+      } else {
+        text = btn.getAttribute('data-copy-text') || '';
+      }
+      copyText(text, btn);
     }
   });
 
@@ -971,6 +981,7 @@ function renderTraceHtml(artifact) {
     '<label><input type="checkbox" id="flt-tool"> Tools only</label>',
     '<label><input type="checkbox" id="flt-err"> Errors only</label>',
     '<input type="search" id="flt-search" placeholder="Search type, tool, or text…">',
+    '<label>Shell <select id="cmd-shell"><option value="bash">Bash</option><option value="ps">PowerShell</option></select></label>',
     '<button type="button" id="btn-expand-all">Expand all</button>',
     '<button type="button" id="btn-collapse-all">Collapse text</button>',
     '</div></div></section>'
@@ -994,9 +1005,9 @@ function renderTraceHtml(artifact) {
         if (isSnap) {
           badges.push(renderBadge(`Snapshot · seq ${ev.seq}`, 'snap'))
           if (d.id) {
-            const cmds = buildReplayCommands(d.id, ev.seq)
-            badges.push(`<button type="button" class="small-btn" data-copy-text="${escapeHtml(cmds.run)}">Copy run cmd</button>`)
-            badges.push(`<button type="button" class="small-btn" data-copy-text="${escapeHtml(cmds.compare)}">Copy compare cmd</button>`)
+            const cmds = buildReplayCommands(d.id, ev.seq, { store: d.store })
+            badges.push(`<button type="button" class="small-btn" data-copy-text="${escapeHtml(cmds.run)}" data-copy-bash="${escapeHtml(cmds.run)}" data-copy-ps="${escapeHtml(cmds.powershell.run)}">Copy run cmd</button>`)
+            badges.push(`<button type="button" class="small-btn" data-copy-text="${escapeHtml(cmds.compare)}" data-copy-bash="${escapeHtml(cmds.compare)}" data-copy-ps="${escapeHtml(cmds.powershell.compare)}">Copy compare cmd</button>`)
           }
         } else if (ev.hasSnapshot === false) {
           badges.push('<span class="muted">no snapshot</span>')

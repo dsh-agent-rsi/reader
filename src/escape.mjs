@@ -45,3 +45,8 @@ export function shellQuote(value) {
   const cleaned = String(value ?? '').replace(/[\0\r\n]/g, '')
   return `'${cleaned.replaceAll("'", "'\\''")}'`
 }
+
+export function psQuote(value) {
+  const cleaned = String(value ?? '').replace(/[\0\r\n]/g, '')
+  return `'${cleaned.replaceAll("'", "''")}'`
+}

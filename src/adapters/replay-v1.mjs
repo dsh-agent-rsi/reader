@@ -49,13 +49,45 @@ function normalizeWorkspaceDiff(diff) {
 
 function buildTraceHierarchy(events) {
   const list = Array.isArray(events) ? events : []
-  const turnMap = new Map()
   const turns = []
+  let currentTurn = null
+  let currentStep = null
   let snapshotsCount = 0
   let toolCallsCount = 0
   let toolErrorsCount = 0
   let hasAnyText = false
   let textEligibleCount = 0
+
+  const openTurn = (turnNum, label) => {
+    const turnGroup = {
+      key: `turn-${turns.length}`,
+      turn: turnNum,
+      label,
+      events: [],
+      steps: [],
+      snapshotsCount: 0,
+      toolErrorsCount: 0,
+      reason: null
+    }
+    turns.push(turnGroup)
+    currentTurn = turnGroup
+    currentStep = null
+    return turnGroup
+  }
+
+  const openStep = (turnGroup, stepNum, label) => {
+    const stepGroup = {
+      key: `${turnGroup.key}/step-${turnGroup.steps.length}`,
+      step: stepNum,
+      label,
+      events: [],
+      snapshotsCount: 0,
+      toolErrorsCount: 0
+    }
+    turnGroup.steps.push(stepGroup)
+    currentStep = stepGroup
+    return stepGroup
+  }
 
   for (const ev of list) {
     if (ev?.hasSnapshot === true) snapshotsCount++
@@ -67,52 +99,57 @@ function buildTraceHierarchy(events) {
       if (Object.hasOwn(ev, 'text') && typeof ev.text === 'string') hasAnyText = true
     }
 
-    const hasTurn = ev?.turn !== undefined && ev?.turn !== null
-    const turnKey = hasTurn ? `t:${ev.turn}` : 't:none'
-    let turnGroup = turnMap.get(turnKey)
-    if (!turnGroup) {
-      turnGroup = {
-        key: turnKey,
-        turn: hasTurn ? ev.turn : null,
-        label: hasTurn ? `Turn ${ev.turn}` : 'Ungrouped',
-        events: [],
-        steps: [],
-        stepMap: new Map(),
-        snapshotsCount: 0,
-        toolErrorsCount: 0,
-        reason: null
+    const evTurn = ev?.turn ?? null
+    const evStep = ev?.step ?? null
+
+    if (ev?.type === 'turn/start') {
+      openTurn(evTurn, evTurn !== null ? `Turn ${evTurn}` : 'Turn')
+      openStep(currentTurn, null, 'Turn events')
+    } else if (ev?.type === 'step/start') {
+      if (!currentTurn || (evTurn !== null && currentTurn.turn !== null && evTurn !== currentTurn.turn)) {
+        openTurn(evTurn, evTurn !== null ? `Turn ${evTurn}` : 'Partial Turn')
       }
-      turnMap.set(turnKey, turnGroup)
-      turns.push(turnGroup)
+      openStep(currentTurn, evStep, evStep !== null ? `Step ${evStep}` : 'Step')
+    } else {
+      if (evTurn !== null && currentTurn && currentTurn.turn !== null && evTurn !== currentTurn.turn) {
+        openTurn(evTurn, `Turn ${evTurn}`)
+      }
+      if (!currentTurn) {
+        openTurn(evTurn, evTurn !== null ? `Turn ${evTurn}` : 'Ungrouped')
+      }
+      if (evStep !== null && currentStep && currentStep.step !== null && evStep !== currentStep.step) {
+        openStep(currentTurn, evStep, `Step ${evStep}`)
+      }
+      if (!currentStep) {
+        if (evStep !== null) {
+          openStep(currentTurn, evStep, `Step ${evStep}`)
+        } else {
+          openStep(currentTurn, null, ev?.type === 'turn/end' ? 'Turn end' : 'Turn events')
+        }
+      }
     }
 
-    turnGroup.events.push(ev)
-    if (ev?.hasSnapshot === true) turnGroup.snapshotsCount++
-    if (ev?.type === 'tool/result' && ev?.failed === true) turnGroup.toolErrorsCount++
-    if (ev?.type === 'turn/end' && ev?.reason) turnGroup.reason = ev.reason
-
-    const hasStep = ev?.step !== undefined && ev?.step !== null
-    const stepKey = hasStep ? `s:${ev.step}` : 's:none'
-    let stepGroup = turnGroup.stepMap.get(stepKey)
-    if (!stepGroup) {
-      stepGroup = {
-        key: `${turnKey}/${stepKey}`,
-        step: hasStep ? ev.step : null,
-        label: hasStep ? `Step ${ev.step}` : 'Turn events',
-        events: [],
-        snapshotsCount: 0,
-        toolErrorsCount: 0
-      }
-      turnGroup.stepMap.set(stepKey, stepGroup)
-      turnGroup.steps.push(stepGroup)
+    currentTurn.events.push(ev)
+    currentStep.events.push(ev)
+    if (ev?.hasSnapshot === true) {
+      currentTurn.snapshotsCount++
+      currentStep.snapshotsCount++
     }
-    stepGroup.events.push(ev)
-    if (ev?.hasSnapshot === true) stepGroup.snapshotsCount++
-    if (ev?.type === 'tool/result' && ev?.failed === true) stepGroup.toolErrorsCount++
-  }
+    if (ev?.type === 'tool/result' && ev?.failed === true) {
+      currentTurn.toolErrorsCount++
+      currentStep.toolErrorsCount++
+    }
+    if (ev?.type === 'turn/end' && ev?.reason) {
+      currentTurn.reason = ev.reason
+    }
 
-  for (const turn of turns) {
-    delete turn.stepMap
+    if (ev?.type === 'step/end') {
+      currentStep = null
+    }
+    if (ev?.type === 'turn/end') {
+      currentStep = null
+      currentTurn = null
+    }
   }
 
   return {
@@ -157,9 +194,10 @@ function normalizeCompare(raw) {
 
   const anyIncomplete = arms.some(a => a.status === 'incomplete')
   const anyLimited = arms.some(a => a.status === 'step_limit')
+  const allCompleted = arms.length > 0 && arms.every(a => a.status === 'completed')
   const summaryStatus = arms.length === 0
     ? 'unknown'
-    : anyIncomplete ? 'incomplete' : anyLimited ? 'step_limit' : 'completed'
+    : anyIncomplete ? 'incomplete' : anyLimited ? 'step_limit' : allCompleted ? 'completed' : 'unknown'
 
   return {
     producer: 'replay',
@@ -325,16 +363,45 @@ function normalizeError(raw) {
   }
 }
 
+const ALLOWED_PRODUCERS = new Set(['dsh-agent-rsi/replay', 'replay'])
+
+function matchesActionShape(doc) {
+  switch (doc.action) {
+    case 'compare':
+      return typeof doc.parent === 'string' &&
+        Array.isArray(doc.arms) &&
+        Boolean(doc.comparison) &&
+        typeof doc.comparison === 'object' &&
+        Array.isArray(doc.comparison.deltas)
+    case 'inspect':
+      return typeof doc.id === 'string' && Array.isArray(doc.events) && Number.isInteger(doc.count)
+    case 'replay':
+      return typeof doc.id === 'string' && Array.isArray(doc.events) && Number.isInteger(doc.count) && typeof doc.unit === 'string'
+    case 'run':
+      return typeof doc.id === 'string' && typeof doc.parent === 'string' && typeof doc.status === 'string' && doc.mode === 'branch'
+    case 'record':
+      return typeof doc.id === 'string' && Array.isArray(doc.checkpoints) && typeof doc.status === 'string'
+    case 'fork':
+      return typeof doc.id === 'string' && typeof doc.parent === 'string' && doc.status === 'forked' && Number.isInteger(doc.inherited)
+    case 'recorder':
+      return typeof doc.patch === 'string' && typeof doc.store === 'string' && typeof doc.root === 'string'
+    default:
+      return false
+  }
+}
+
 export const replayV1Adapter = {
   id: 'replay-v1',
   match(doc) {
     if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return false
     if (doc.schemaVersion !== 1) return false
-    if (typeof doc.action === 'string' && SUPPORTED_ACTIONS.has(doc.action)) return true
-    if (doc.action === undefined && doc.error && typeof doc.error === 'object' && typeof doc.error.message === 'string') {
-      return true
+    if (doc.producer !== undefined && !ALLOWED_PRODUCERS.has(doc.producer)) return false
+    if (doc.action === undefined) {
+      return Boolean(doc.error) && typeof doc.error === 'object' && typeof doc.error.message === 'string'
     }
-    return false
+    if (typeof doc.action !== 'string' || !SUPPORTED_ACTIONS.has(doc.action)) return false
+    if (doc.verdict !== undefined || Array.isArray(doc.comparisons)) return false
+    return matchesActionShape(doc)
   },
   normalize(doc) {
     if (doc.action === undefined && doc.error) return normalizeError(doc)

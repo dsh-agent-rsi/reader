@@ -1,4 +1,4 @@
-import { shellQuote } from './escape.mjs'
+import { psQuote, shellQuote } from './escape.mjs'
 
 export const TOKEN_FIELDS = Object.freeze([
   'inputTokens',
@@ -58,11 +58,20 @@ export function summarizeVariant(variant) {
   return parts.length ? parts.join(' | ') : 'baseline'
 }
 
-export function buildReplayCommands(sessionId, seq) {
-  const safeId = shellQuote(sessionId ?? '<session-id>')
+export function buildReplayCommands(sessionId, seq, { store } = {}) {
+  const rawId = sessionId ?? '<session-id>'
   const safeSeq = Number.isInteger(seq) && seq >= 0 ? String(seq) : '0'
+  const hasStore = typeof store === 'string' && store.trim().length > 0
+  const bashStore = hasStore ? ` --store ${shellQuote(store)}` : ''
+  const psStore = hasStore ? ` --store ${psQuote(store)}` : ''
+  const safeId = shellQuote(rawId)
+  const psId = psQuote(rawId)
   return {
-    run: `dsh-replay run --id ${safeId} --event ${safeSeq}`,
-    compare: `dsh-replay compare --id ${safeId} --event ${safeSeq} --name variant --inject "Explain your reasoning concisely."`
+    run: `dsh-replay run --id ${safeId} --event ${safeSeq}${bashStore}`,
+    compare: `dsh-replay compare --id ${safeId} --event ${safeSeq}${bashStore} --name variant --inject "Explain your reasoning concisely."`,
+    powershell: {
+      run: `dsh-replay run --id ${psId} --event ${safeSeq}${psStore}`,
+      compare: `dsh-replay compare --id ${psId} --event ${safeSeq}${psStore} --name variant --inject "Explain your reasoning concisely."`
+    }
   }
 }

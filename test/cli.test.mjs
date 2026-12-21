@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { linkSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -67,4 +67,69 @@ test('CLI fails with non-zero exit code on invalid JSON, unsupported format, or 
   const badFlag = runCli(['--unknown'])
   assert.equal(badFlag.status, 1)
   assert.match(badFlag.stderr, /Unknown option/)
+})
+
+test('regression: CLI refuses overwriting input file (including symlink/hardlink) and requires --force for existing --out', () => {
+  const tmp = mkdtempSync(join(tmpdir(), 'dsh-reader-safe-'))
+  try {
+    const inputPath = join(tmp, 'same.json')
+    const original = readFileSync(inspectFixture, 'utf8')
+    writeFileSync(inputPath, original, 'utf8')
+
+    // Same file without and with --force
+    const sameRes = runCli([inputPath, '--out', inputPath])
+    assert.equal(sameRes.status, 1)
+    assert.match(sameRes.stderr, /Refusing to overwrite the input file/)
+    assert.equal(readFileSync(inputPath, 'utf8'), original)
+
+    const sameForceRes = runCli([inputPath, '--out', inputPath, '--force'])
+    assert.equal(sameForceRes.status, 1)
+    assert.match(sameForceRes.stderr, /Refusing to overwrite the input file/)
+    assert.equal(readFileSync(inputPath, 'utf8'), original)
+
+    // Hardlink alias to input file
+    const hardlinkPath = join(tmp, 'hard.json')
+    linkSync(inputPath, hardlinkPath)
+    const hardRes = runCli([inputPath, '--out', hardlinkPath, '--force'])
+    assert.equal(hardRes.status, 1)
+    assert.match(hardRes.stderr, /Refusing to overwrite the input file/)
+    assert.equal(readFileSync(inputPath, 'utf8'), original)
+
+    // Symlink alias to input file (skip cleanly only if OS forbids symlinks)
+    let symlinkCreated = false
+    const symlinkPath = join(tmp, 'sym.json')
+    try {
+      symlinkSync(inputPath, symlinkPath)
+      symlinkCreated = true
+    } catch { /* Windows without symlink privileges */ }
+    if (symlinkCreated) {
+      const symRes = runCli([inputPath, '--out', symlinkPath, '--force'])
+      assert.equal(symRes.status, 1)
+      assert.match(symRes.stderr, /Refusing to overwrite the input file/)
+      assert.equal(readFileSync(inputPath, 'utf8'), original)
+    }
+
+    // Existing unrelated output file requires --force
+    const existingOut = join(tmp, 'report.html')
+    writeFileSync(existingOut, 'sentinel', 'utf8')
+    const noForceRes = runCli([inputPath, '--out', existingOut])
+    assert.equal(noForceRes.status, 1)
+    assert.match(noForceRes.stderr, /already exists/)
+    assert.equal(readFileSync(existingOut, 'utf8'), 'sentinel')
+
+    const forceRes = runCli([inputPath, '--out', existingOut, '--force'])
+    assert.equal(forceRes.status, 0, forceRes.stderr)
+    assert.ok(readFileSync(existingOut, 'utf8').startsWith('<!DOCTYPE html>'))
+
+    // Directory target rejected
+    const dirRes = runCli([inputPath, '--out', tmp, '--force'])
+    assert.equal(dirRes.status, 1)
+    assert.match(dirRes.stderr, /directory/)
+
+    // No leftover temp files from atomic write
+    const leftovers = readdirSync(tmp).filter(f => f.endsWith('.tmp'))
+    assert.deepEqual(leftovers, [])
+  } finally {
+    rmSync(tmp, { recursive: true, force: true })
+  }
 })

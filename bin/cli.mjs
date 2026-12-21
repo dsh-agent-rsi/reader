@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-import { readFileSync, writeFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { existsSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
 import { renderArtifact } from '../src/index.mjs'
 
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
@@ -9,7 +10,7 @@ const HELP_TEXT = `dsh-reader (dsh-rsi-reader) ${pkg.version}
 Read-only viewer and report generator for DeepSeek Harness replay JSON artifacts.
 
 Usage:
-  dsh-reader [FILE] [--format html|md] [--out PATH] [--title TEXT]
+  dsh-reader [FILE] [--format html|md] [--out PATH] [--force] [--title TEXT]
   dsh-reader --help
   dsh-reader --version
 
@@ -21,10 +22,43 @@ Examples:
 Format resolution:
   1. Explicit --format (html | md | markdown)
   2. Inferred from --out extension (.md / .markdown -> md)
-  3. Default: html`
+  3. Default: html
+
+Output safety:
+  Refuses to overwrite the input file (even with --force).
+  Refuses to overwrite an existing --out file unless --force / -f is passed.`
+
+function canonicalPath(p) {
+  const full = resolve(p)
+  const resolved = existsSync(full) ? (realpathSync.native ?? realpathSync)(full) : full
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved
+}
+
+export function isSameFile(pathA, pathB) {
+  if (canonicalPath(pathA) === canonicalPath(pathB)) return true
+  if (existsSync(pathA) && existsSync(pathB)) {
+    const stA = statSync(pathA, { bigint: true })
+    const stB = statSync(pathB, { bigint: true })
+    if (stA.ino !== 0n && stB.ino !== 0n && stA.dev === stB.dev && stA.ino === stB.ino) {
+      return true
+    }
+  }
+  return false
+}
+
+function writeAtomic(target, content) {
+  const tmp = join(dirname(target), `.dsh-reader-${randomUUID()}.tmp`)
+  try {
+    writeFileSync(tmp, content, { flag: 'wx', encoding: 'utf8' })
+    renameSync(tmp, target)
+  } catch (err) {
+    rmSync(tmp, { force: true })
+    throw err
+  }
+}
 
 export function parseCliArgs(argv) {
-  const opts = { file: null, format: null, out: null, title: null, help: false, version: false }
+  const opts = { file: null, format: null, out: null, title: null, force: false, help: false, version: false }
   const args = [...argv]
   while (args.length) {
     const token = args.shift()
@@ -42,6 +76,10 @@ export function parseCliArgs(argv) {
     }
     if (token === '--version' || token === '-v') {
       opts.version = true
+      continue
+    }
+    if (token === '--force' || token === '-f') {
+      opts.force = true
       continue
     }
     if (token === '--format' || token === '--out' || token === '--title') {
@@ -94,14 +132,27 @@ function main() {
     return
   }
   const format = resolveFormat(opts.format, opts.out)
+  const target = opts.out !== null ? resolve(opts.out) : null
+  if (target !== null) {
+    if (opts.file !== null && isSameFile(resolve(opts.file), target)) {
+      throw new Error('Refusing to overwrite the input file. Choose a different --out path.')
+    }
+    if (existsSync(target)) {
+      if (statSync(target).isDirectory()) {
+        throw new Error(`Output path is a directory: ${target}`)
+      }
+      if (!opts.force) {
+        throw new Error(`Output file already exists: ${target}. Pass --force to overwrite.`)
+      }
+    }
+  }
   const rawText = readInput(opts.file)
   const output = renderArtifact(rawText, {
     format,
     ...(opts.title !== null && { title: opts.title })
   })
-  if (opts.out !== null) {
-    const target = resolve(opts.out)
-    writeFileSync(target, output, 'utf8')
+  if (target !== null) {
+    writeAtomic(target, output)
     console.error(`Wrote ${format} report to ${target}`)
   } else {
     process.stdout.write(output)
