@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "engineVersion": "0.1.4",
+  "action": "record",
+  "id": "session-record-demo",
+  "store": "/home/demo/.dsh/replay-stores/abcd1234ef567890",
+  "root": "/home/demo/sample-repo",
+  "status": "completed",
+  "reason": "completed",
+  "finalText": "# Sample Repo",
+  "checkpoints": [
+    { "seq": 1, "type": "step/start", "turn": 1, "step": 1, "commit": "aaaa1111bbbb2222cccc3333dddd4444eeee5555", "tree": "1234567890abcdef1234567890abcdef12345678", "untracked": 1, "ignored": 3, "scope": "worktree-non-ignored" }
+  ],
+  "missingCheckpoints": [
+    { "seq": 5, "error": "Submodules, symlinks and unresolved merges are unsupported" }
+  ],
+  "startedAt": "2026-12-21T09:50:00.000Z",
+  "finishedAt": "2026-12-21T09:50:04.250Z",
+  "timing": { "totalMs": 4250 }
+}

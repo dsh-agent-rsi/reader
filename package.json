@@ -1,0 +1,33 @@
+{
+  "name": "@dsh-agent-rsi/reader",
+  "version": "0.1.0",
+  "description": "Read-only human viewer and report generator for DeepSeek Harness replay and eval JSON artifacts.",
+  "type": "module",
+  "main": "./src/index.mjs",
+  "exports": {
+    ".": "./src/index.mjs"
+  },
+  "bin": {
+    "dsh-reader": "bin/cli.mjs",
+    "dsh-rsi-reader": "bin/cli.mjs"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "LICENSE",
+    "README.md",
+    "README.zh-CN.md",
+    "DESIGN.md"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dsh-agent-rsi/reader.git"
+  }
+}

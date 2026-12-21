@@ -1,0 +1,325 @@
+import { escapeHtml, mdCell, mdFence } from './escape.mjs'
+import {
+  TOKEN_FIELDS,
+  TOKEN_LABELS,
+  buildReplayCommands,
+  formatModel,
+  formatMs,
+  formatSignedDelta,
+  formatToken,
+  summarizeVariant
+} from './view.mjs'
+
+function heading(artifact, title) {
+  if (title) return `# ${title}`
+  const idPart = artifact.sessionId ? ` · ${artifact.sessionId}` : ''
+  return `# DSH Replay · ${artifact.kind}${idPart}`
+}
+
+function renderNotRestoredMd(notRestored) {
+  if (!Array.isArray(notRestored) || !notRestored.length) return ''
+  return `> **Not restored by Git snapshots:** ${notRestored.map(x => `\`${x}\``).join(', ')}\n`
+}
+
+function renderRawJsonDetails(raw) {
+  return [
+    '<details>',
+    '<summary>Raw JSON</summary>',
+    '',
+    mdFence(JSON.stringify(raw, null, 2), 'json'),
+    '',
+    '</details>'
+  ].join('\n')
+}
+
+function renderCompareMd(artifact, title) {
+  const d = artifact.data
+  const lines = [heading(artifact, title), '']
+
+  const metaRows = [
+    ['parent', d.parent],
+    ['cut-point', d.at !== null ? `seq ${d.at} (${d.boundary ?? 'unknown'})` : null],
+    ['turn / step', `${d.turn ?? '—'} / ${d.step ?? '—'}`],
+    ['repeats', d.repeats ?? '—'],
+    ['engineVersion', artifact.engineVersion ?? '—'],
+    ['startedAt', artifact.startedAt ?? '—'],
+    ['finishedAt', artifact.finishedAt ?? '—'],
+    ['store', d.store ?? '—'],
+    ['out', d.out ?? '—'],
+    ['timing', d.timing ? `fork ${formatMs(d.timing.forkMs)} · run ${formatMs(d.timing.runMs)} · diff ${formatMs(d.timing.diffMs)} · total ${formatMs(d.timing.totalMs)}` : '—']
+  ]
+  lines.push('| Field | Value |', '| --- | --- |')
+  for (const [k, v] of metaRows) {
+    lines.push(`| ${mdCell(k)} | ${mdCell(v)} |`)
+  }
+  lines.push('')
+
+  const boundaryNote = renderNotRestoredMd(artifact.notRestored)
+  if (boundaryNote) lines.push(boundaryNote)
+
+  if (d.stability.length) {
+    lines.push('## Stability', '')
+    lines.push('| Group | Runs | Same Status | Same Final Text | Same Workspace |', '| --- | --- | --- | --- | --- |')
+    for (const s of d.stability) {
+      lines.push(`| ${mdCell(s.group)} | ${mdCell(s.runs)} | ${s.allSameStatus ? 'yes' : 'no'} | ${s.allSameFinalText ? 'yes' : 'no'} | ${s.allSameWorkspace ? 'yes' : 'no'} |`)
+    }
+    lines.push('')
+  }
+
+  lines.push('## Arms & Metrics', '')
+  lines.push('> Token fields are kept strictly separate (`reasoning` is never added to `output`). `N/A` indicates missing counts or incomplete retries.', '')
+  lines.push('| Arm | Status | Variant | Steps | Model Calls | Tools / Err | Duration | input | cacheRead | cacheWrite | output | reasoning |')
+  lines.push('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |')
+  for (const arm of d.arms) {
+    const delta = arm.delta
+    const fmtMetric = (val, dv, unit = '') => {
+      const base = val === null || val === undefined ? 'N/A' : `${val}${unit}`
+      if (!delta || dv === null || dv === undefined) return base
+      return `${base} (${formatSignedDelta(dv, { unit })})`
+    }
+    const fmtTok = field => {
+      const base = formatToken(arm.usage[field])
+      if (!delta) return base
+      const dv = delta.usageDelta[field]
+      if (dv === null || dv === undefined) return `${base} (Δ N/A)`
+      return `${base} (${formatSignedDelta(dv)})`
+    }
+    const groupLabel = arm.group ? `${arm.name} [${arm.group}#${arm.repeat}]` : arm.name
+    const isBase = arm.name === d.baselineName
+    const label = isBase ? `${groupLabel} (baseline)` : groupLabel
+    const modelCalls = fmtMetric(arm.modelCalls, delta?.modelCallsDelta)
+      + (arm.attemptsWithoutMessage ? ` [${arm.attemptsWithoutMessage} retries]` : '')
+    const tools = `${fmtMetric(arm.toolCalls, delta?.toolCallsDelta)} / ${fmtMetric(arm.toolErrors, delta?.toolErrorsDelta)}`
+    lines.push(`| ${mdCell(label)} | ${mdCell(arm.status)} | ${mdCell(summarizeVariant(arm.variant))} | ${mdCell(fmtMetric(arm.steps, delta?.stepsDelta))} | ${mdCell(modelCalls)} | ${mdCell(tools)} | ${mdCell(fmtMetric(arm.durationMs, delta?.durationMsDelta, ' ms'))} | ${mdCell(fmtTok('inputTokens'))} | ${mdCell(fmtTok('cacheReadTokens'))} | ${mdCell(fmtTok('cacheWriteTokens'))} | ${mdCell(fmtTok('outputTokens'))} | ${mdCell(fmtTok('reasoningTokens'))} |`)
+  }
+  lines.push('')
+
+  lines.push('## Final Text', '')
+  for (const arm of d.arms) {
+    const sameNote = arm.delta ? ` · sameFinalText: ${arm.delta.sameFinalText ? 'yes' : 'no'}` : ' · baseline'
+    lines.push('<details>', `<summary>${escapeHtml(arm.name)}${sameNote}</summary>`, '', mdFence(arm.finalText || '(empty)', 'text'), '', '</details>', '')
+  }
+
+  lines.push('## Workspace Diffs (vs snapshot)', '')
+  for (const arm of d.arms) {
+    const wd = arm.workspaceDiff
+    const counts = `A:${wd.addedFiles.length} M:${wd.changedFiles.length} D:${wd.deletedFiles.length}`
+    lines.push('<details>', `<summary>${escapeHtml(arm.name)} · ${counts}${wd.patchTruncated ? ' · TRUNCATED' : ''}</summary>`, '')
+    if (wd.patchTruncated) {
+      lines.push('> **Warning:** Patch was truncated by `replay` (`patchTruncated: true`).', '')
+    }
+    if (wd.stat) lines.push(mdFence(wd.stat, 'text'), '')
+    lines.push(mdFence(wd.patch || '(no changes)', 'diff'), '', '</details>', '')
+  }
+
+  if (d.deltas.length) {
+    lines.push('## Cross-Arm Diffs (vs baseline)', '')
+    for (const delta of d.deltas) {
+      lines.push('<details>', `<summary>${escapeHtml(delta.name)} · sameWorkspace: ${delta.sameWorkspace ? 'yes' : 'no'} · ${delta.filesDifferent.length} file(s) different${delta.crossDiffTruncated ? ' · TRUNCATED' : ''}</summary>`, '')
+      if (delta.crossDiffTruncated) {
+        lines.push('> **Warning:** Cross-arm diff was truncated (`crossDiffTruncated: true`).', '')
+      }
+      if (delta.changedFilesOnlyInBaseline.length) lines.push(`- Only in baseline: ${delta.changedFilesOnlyInBaseline.map(f => `\`${f}\``).join(', ')}`)
+      if (delta.changedFilesOnlyInVariant.length) lines.push(`- Only in variant: ${delta.changedFilesOnlyInVariant.map(f => `\`${f}\``).join(', ')}`)
+      if (delta.changedFilesInBoth.length) lines.push(`- In both: ${delta.changedFilesInBoth.map(f => `\`${f}\``).join(', ')}`)
+      if (delta.filesDifferent.length) lines.push(`- Files different: ${delta.filesDifferent.map(f => `\`${f}\``).join(', ')}`)
+      lines.push('', mdFence(delta.crossDiff || '(identical workspace)', 'diff'), '', '</details>', '')
+    }
+  }
+
+  lines.push(renderRawJsonDetails(artifact.raw))
+  return lines.join('\n') + '\n'
+}
+
+function renderTraceMd(artifact, title) {
+  const d = artifact.data
+  const lines = [heading(artifact, title), '']
+  const rangeLabel = d.isReplay ? `${d.from}..${d.at ?? d.from}` : `0..${d.at ?? 0}`
+
+  lines.push('| Field | Value |', '| --- | --- |')
+  lines.push(`| session | ${mdCell(d.id)} |`)
+  lines.push(`| total persisted | ${mdCell(d.count)} |`)
+  lines.push(`| window | ${mdCell(rangeLabel)} |`)
+  if (d.isReplay) {
+    lines.push(`| unit / returned | ${mdCell(`${d.unit} · ${d.returned} / ${d.requested ?? '—'} (eventsRead: ${d.eventsRead})`)} |`)
+  }
+  lines.push(`| snapshots / tool calls / tool errors | ${d.snapshotsCount} / ${d.toolCallsCount} / ${d.toolErrorsCount} |`)
+  if (d.store) lines.push(`| store | ${mdCell(d.store)} |`)
+  lines.push('')
+
+  if (d.partial) {
+    lines.push('> **Partial window:** Fewer items were returned than requested (`partial: true`).', '')
+  }
+  if (!d.hasAnyText && d.textEligibleCount > 0) {
+    lines.push('> Message/tool text was not exported. Re-run with `--text` to include visible text.', '')
+  }
+
+  for (const turn of d.turns) {
+    const turnNote = turn.reason ? ` (${turn.reason})` : ''
+    lines.push(`## ${turn.label}${turnNote}`, '')
+    for (const step of turn.steps) {
+      lines.push(`### ${step.label}`, '')
+      lines.push('| seq | type | detail | snapshot |', '| --- | --- | --- | --- |')
+      for (const ev of step.events) {
+        const parts = []
+        if (ev.tool) parts.push(`tool: ${ev.tool}`)
+        if (ev.failed === true) parts.push('FAILED')
+        else if (ev.failed === false) parts.push('ok')
+        if (ev.reason) parts.push(`reason: ${ev.reason}`)
+        const hasText = Object.hasOwn(ev, 'text') && typeof ev.text === 'string'
+        if (hasText) {
+          parts.push(`text: ${ev.text.length > 80 ? `${ev.text.slice(0, 79)}…` : ev.text}`)
+        }
+        const snap = ev.hasSnapshot === true ? 'yes' : ev.hasSnapshot === false ? 'no' : '—'
+        lines.push(`| ${mdCell(ev.seq)} | ${mdCell(ev.type)} | ${mdCell(parts.join(' · ') || '—')} | ${snap} |`)
+      }
+      lines.push('')
+
+      for (const ev of step.events) {
+        if (ev.hasSnapshot === true && d.id) {
+          const cmds = buildReplayCommands(d.id, ev.seq)
+          lines.push(`- Snapshot at \`seq ${ev.seq}\`: \`${cmds.run}\``)
+        }
+        if (Object.hasOwn(ev, 'text') && typeof ev.text === 'string') {
+          lines.push('', '<details>', `<summary>seq ${escapeHtml(ev.seq)} · ${escapeHtml(ev.type)}${ev.failed ? ' (FAILED)' : ''}</summary>`, '', mdFence(ev.text, 'text'), '', '</details>')
+        }
+      }
+      lines.push('')
+    }
+  }
+
+  lines.push(renderRawJsonDetails(artifact.raw))
+  return lines.join('\n') + '\n'
+}
+
+function renderRunMd(artifact, title) {
+  const d = artifact.data
+  const lines = [heading(artifact, title), '']
+  const rows = [
+    ['id', d.id],
+    ['parent', d.parent],
+    ['status / reason', `${d.status} / ${d.reason ?? '—'}`],
+    ['cut-point', `seq ${d.at ?? '—'} (${d.boundary ?? '—'}) · turn ${d.turn ?? '—'} step ${d.step ?? '—'}`],
+    ['replay mode', d.replay ?? '—'],
+    ['variant', summarizeVariant(d.variant)],
+    ['model', formatModel(d.model)],
+    ['steps / maxSteps', `${d.steps ?? '—'} / ${d.maxSteps ?? '—'}`],
+    ['modelCalls (retries)', `${d.modelCalls ?? '—'} (${d.attemptsWithoutMessage ?? 0})`],
+    ['toolCalls / toolErrors', `${d.toolCalls ?? '—'} / ${d.toolErrors ?? '—'}`],
+    ['durationMs', formatMs(d.durationMs)],
+    ['timing', d.timing ? `fork ${formatMs(d.timing.forkMs)} · run ${formatMs(d.timing.runMs)} · total ${formatMs(d.timing.totalMs)}` : '—'],
+    ['validity / scope', `${d.validity ?? '—'} / ${d.scope ?? '—'}`],
+    ['cwd', d.cwd ?? '—'],
+    ['store', d.store ?? '—']
+  ]
+  lines.push('| Field | Value |', '| --- | --- |')
+  for (const [k, v] of rows) lines.push(`| ${mdCell(k)} | ${mdCell(v)} |`)
+  lines.push('')
+
+  const boundaryNote = renderNotRestoredMd(artifact.notRestored)
+  if (boundaryNote) lines.push(boundaryNote)
+
+  lines.push('## Usage', '')
+  lines.push(`| ${TOKEN_FIELDS.map(f => TOKEN_LABELS[f]).join(' | ')} |`)
+  lines.push(`| ${TOKEN_FIELDS.map(() => '---').join(' | ')} |`)
+  lines.push(`| ${TOKEN_FIELDS.map(f => formatToken(d.usage[f])).join(' | ')} |`, '')
+
+  if (d.error) {
+    lines.push('## Error', '', mdFence(d.error, 'text'), '')
+  }
+
+  lines.push('## Final Text', '', mdFence(d.finalText || '(empty)', 'text'), '')
+  lines.push(renderRawJsonDetails(artifact.raw))
+  return lines.join('\n') + '\n'
+}
+
+function renderRecordMd(artifact, title) {
+  const d = artifact.data
+  const lines = [heading(artifact, title), '']
+  lines.push('| Field | Value |', '| --- | --- |')
+  lines.push(`| id | ${mdCell(d.id)} |`)
+  lines.push(`| status / reason | ${mdCell(`${d.status} / ${d.reason ?? '—'}`)} |`)
+  lines.push(`| root | ${mdCell(d.root)} |`)
+  lines.push(`| store | ${mdCell(d.store)} |`)
+  lines.push(`| timing | ${mdCell(d.timing ? formatMs(d.timing.totalMs) : '—')} |`)
+  lines.push('')
+
+  if (d.missingCheckpoints.length) {
+    lines.push('## Missing Checkpoints', '', '| seq | error |', '| --- | --- |')
+    for (const m of d.missingCheckpoints) lines.push(`| ${mdCell(m.seq)} | ${mdCell(m.error)} |`)
+    lines.push('')
+  }
+
+  lines.push('## Checkpoints', '')
+  if (d.checkpoints.length) {
+    lines.push('| seq | type | turn | step | commit | untracked | ignored | scope |', '| --- | --- | --- | --- | --- | --- | --- | --- |')
+    for (const c of d.checkpoints) {
+      lines.push(`| ${mdCell(c.seq)} | ${mdCell(c.type)} | ${mdCell(c.turn)} | ${mdCell(c.step)} | ${mdCell(c.commit ? String(c.commit).slice(0, 10) : '—')} | ${mdCell(c.untracked)} | ${mdCell(c.ignored)} | ${mdCell(c.scope)} |`)
+    }
+  } else {
+    lines.push('_No checkpoints recorded._')
+  }
+  lines.push('', '## Final Text', '', mdFence(d.finalText || '(empty)', 'text'), '')
+  lines.push(renderRawJsonDetails(artifact.raw))
+  return lines.join('\n') + '\n'
+}
+
+function renderForkMd(artifact, title) {
+  const d = artifact.data
+  const lines = [heading(artifact, title), '']
+  lines.push('| Field | Value |', '| --- | --- |')
+  lines.push(`| id | ${mdCell(d.id)} |`)
+  lines.push(`| parent | ${mdCell(d.parent)} |`)
+  lines.push(`| status | ${mdCell(d.status)} |`)
+  lines.push(`| cut-point | ${mdCell(`seq ${d.at ?? '—'} (${d.boundary ?? '—'}) · turn ${d.turn ?? '—'} step ${d.step ?? '—'}`)} |`)
+  lines.push(`| inherited | ${mdCell(d.inherited)} |`)
+  lines.push(`| modelCalls | ${mdCell(d.modelCalls ?? 0)} |`)
+  lines.push(`| cwd | ${mdCell(d.cwd)} |`)
+  lines.push(`| store | ${mdCell(d.store)} |`)
+  lines.push(`| snapshot | ${mdCell(d.snapshot ? `${d.snapshot.commit?.slice(0, 10) ?? '—'} (${d.snapshot.scope ?? '—'})` : '—')} |`)
+  lines.push('')
+  const boundaryNote = renderNotRestoredMd(artifact.notRestored)
+  if (boundaryNote) lines.push(boundaryNote)
+  lines.push(renderRawJsonDetails(artifact.raw))
+  return lines.join('\n') + '\n'
+}
+
+function renderRecorderMd(artifact, title) {
+  const d = artifact.data
+  return [
+    heading(artifact, title),
+    '',
+    '| Field | Value |',
+    '| --- | --- |',
+    `| patch | ${mdCell(d.patch)} |`,
+    `| store | ${mdCell(d.store)} |`,
+    `| root | ${mdCell(d.root)} |`,
+    '',
+    renderRawJsonDetails(artifact.raw)
+  ].join('\n') + '\n'
+}
+
+function renderErrorMd(artifact, title) {
+  return [
+    heading(artifact, title),
+    '',
+    mdFence(artifact.data.message, 'text'),
+    '',
+    renderRawJsonDetails(artifact.raw)
+  ].join('\n') + '\n'
+}
+
+export function renderMarkdown(artifact, { title } = {}) {
+  switch (artifact.kind) {
+    case 'compare': return renderCompareMd(artifact, title)
+    case 'inspect':
+    case 'replay': return renderTraceMd(artifact, title)
+    case 'run': return renderRunMd(artifact, title)
+    case 'record': return renderRecordMd(artifact, title)
+    case 'fork': return renderForkMd(artifact, title)
+    case 'recorder': return renderRecorderMd(artifact, title)
+    case 'error': return renderErrorMd(artifact, title)
+    default:
+      throw new Error(`Unsupported artifact kind: ${String(artifact.kind)}`)
+  }
+}

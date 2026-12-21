@@ -1,0 +1,148 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { renderArtifact } from '../src/index.mjs'
+import { escapeHtml, escapeJsonForScript, mdCell, mdFence, shellQuote } from '../src/escape.mjs'
+
+const rootDir = fileURLToPath(new URL('..', import.meta.url))
+const fixturesDir = join(rootDir, 'fixtures')
+const loadFixture = name => readFileSync(join(fixturesDir, name), 'utf8')
+
+function collectFiles(dir) {
+  const out = []
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name)
+    if (entry.isDirectory()) out.push(...collectFiles(full))
+    else out.push(full)
+  }
+  return out
+}
+
+test('src/ has zero node:* imports for browser portability', () => {
+  const files = collectFiles(join(rootDir, 'src')).filter(f => f.endsWith('.mjs'))
+  assert.ok(files.length >= 6)
+  for (const file of files) {
+    const content = readFileSync(file, 'utf8')
+    assert.doesNotMatch(content, /from\s+['"]node:/, `Found node:* import in ${file}`)
+    assert.doesNotMatch(content, /import\s*\(\s*['"]node:/, `Found dynamic node:* import in ${file}`)
+  }
+})
+
+test('escape helpers safely neutralize HTML, JSON-in-script, Markdown, and shell payloads', () => {
+  assert.equal(escapeHtml(`<img src=x onerror="alert('1')">&`), '&lt;img src=x onerror=&quot;alert(&#39;1&#39;)&quot;&gt;&amp;')
+
+  const jsonSafe = escapeJsonForScript({ s: '</script><!--\u2028\u2029' })
+  assert.ok(!jsonSafe.includes('</'))
+  assert.ok(!jsonSafe.includes('<!--'))
+  assert.ok(!jsonSafe.includes('\u2028'))
+  assert.ok(!jsonSafe.includes('\u2029'))
+  assert.equal(JSON.parse(jsonSafe).s, '</script><!--\u2028\u2029')
+
+  const fenced = mdFence('hello\n````js\ncode\n````\nworld', 'text')
+  assert.ok(fenced.startsWith('`````text\n'))
+  assert.ok(fenced.endsWith('\n`````'))
+
+  assert.equal(mdCell('a | b\nc\r\nd'), 'a \\| b<br>c<br>d')
+  assert.equal(shellQuote("abc'def\n"), "'abc'\\''def'")
+})
+
+test('HTML renderer includes strict CSP, valid inline script syntax, and blocks XSS across untrusted fields', () => {
+  const xss = '</script><script>alert(1)</script><!--<img src=x onerror=alert(2)>\u2028\u2029'
+  const compareRaw = JSON.parse(loadFixture('compare.replay.json'))
+  compareRaw.arms[0].finalText = xss
+  compareRaw.arms[1].variant.inject = xss
+  compareRaw.comparison.deltas[0].crossDiff = `diff --git a/x.js b/x.js\n--- a/x.js\n+++ b/x.js\n@@ -1 +1 @@\n-${xss}\n+${xss}`
+
+  const html = renderArtifact(compareRaw, { format: 'html', title: xss })
+  assert.ok(html.includes('Content-Security-Policy'))
+  assert.ok(html.includes("default-src 'none'"))
+  assert.ok(!html.includes('<script>alert(1)</script>'))
+  assert.ok(!html.includes('<img src=x onerror=alert(2)>'))
+  assert.ok(html.includes('N/A')) // null token displayed as N/A
+  assert.ok(html.includes('Repeat Stability'))
+  assert.ok(html.includes('gitignored_files'))
+
+  // Ensure embedded JSON script decodes cleanly and never breaks out
+  const dataMatch = html.match(/<script type="application\/json" id="dsh-reader-data">([\s\S]*?)<\/script>/)
+  assert.ok(dataMatch)
+  assert.ok(!dataMatch[1].includes('</'))
+  const decoded = JSON.parse(dataMatch[1])
+  assert.equal(decoded.arms[0].finalText, xss)
+
+  // Ensure the inline client JS parses cleanly
+  const scriptMatches = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
+  assert.equal(scriptMatches.length, 1)
+  assert.doesNotThrow(() => new Function(scriptMatches[0][1]))
+})
+
+test('HTML and Markdown renderers handle truncation warnings, partial windows, and missing --text hint', () => {
+  const cmp = JSON.parse(loadFixture('compare.replay.json'))
+  cmp.arms[0].workspaceDiff.patchTruncated = true
+  cmp.comparison.deltas[0].crossDiffTruncated = true
+  assert.ok(renderArtifact(cmp, { format: 'html' }).includes('patchTruncated: true'))
+  assert.ok(renderArtifact(cmp, { format: 'html' }).includes('crossDiffTruncated: true'))
+  assert.ok(renderArtifact(cmp, { format: 'md' }).includes('TRUNCATED'))
+
+  const partialNoText = {
+    schemaVersion: 1,
+    action: 'replay',
+    id: 'sess-p',
+    count: 10,
+    at: 2,
+    from: 0,
+    unit: 'turn',
+    returned: 1,
+    requested: 3,
+    partial: true,
+    eventsRead: 3,
+    events: [
+      { seq: 0, type: 'turn/start', turn: 1 },
+      { seq: 1, type: 'user/message', turn: 1, step: 1 },
+      { seq: 2, type: 'turn/end', turn: 1, reason: 'completed' }
+    ]
+  }
+  const partialHtml = renderArtifact(partialNoText, { format: 'html' })
+  assert.ok(partialHtml.includes('partial: true'))
+  assert.ok(partialHtml.includes('--text'))
+  const partialMd = renderArtifact(partialNoText, { format: 'md' })
+  assert.ok(partialMd.includes('partial: true'))
+  assert.ok(partialMd.includes('--text'))
+})
+
+test('Markdown and HTML render cleanly for all remaining replay v1 kinds', () => {
+  const samples = [
+    loadFixture('inspect.replay.json'),
+    loadFixture('run.replay.json'),
+    loadFixture('record.replay.json'),
+    JSON.stringify({
+      schemaVersion: 1, action: 'fork', id: 'c1', parent: 'p1', cwd: '/c', store: '/s',
+      at: 1, boundary: 'step/start', turn: 1, step: 1, inherited: 2,
+      snapshot: { commit: 'deadbeef1234', scope: 'worktree-non-ignored' },
+      notRestored: ['gitignored_files'], modelCalls: 0, status: 'forked'
+    }),
+    JSON.stringify({ schemaVersion: 1, action: 'recorder', patch: 'r.yml', store: '/s', root: '/r' }),
+    JSON.stringify({ schemaVersion: 1, error: { message: 'boom\n```md```' } })
+  ]
+  for (const raw of samples) {
+    const html = renderArtifact(raw, { format: 'html' })
+    const md = renderArtifact(raw, { format: 'md' })
+    assert.ok(html.startsWith('<!DOCTYPE html>'))
+    assert.ok(md.startsWith('# DSH Replay'))
+  }
+  const recordMd = renderArtifact(loadFixture('record.replay.json'), { format: 'md' })
+  assert.ok(recordMd.includes('Missing Checkpoints'))
+  const inspectHtml = renderArtifact(loadFixture('inspect.replay.json'), { format: 'html' })
+  assert.ok(inspectHtml.includes('Copy run cmd'))
+  assert.ok(inspectHtml.includes('is-failed'))
+})
+
+test('Markdown renderer escapes dynamic backtick fences and table pipes in compare artifacts', () => {
+  const cmp = JSON.parse(loadFixture('compare.replay.json'))
+  cmp.arms[0].finalText = 'before\n```\ninside\n```\nafter'
+  cmp.arms[1].variant.inject = 'pipe | here\nline2'
+  const md = renderArtifact(cmp, { format: 'md' })
+  assert.ok(md.includes('````text\n'))
+  assert.ok(md.includes('pipe \\| here<br>line2'))
+})

@@ -1,0 +1,62 @@
+# DSH Reader
+
+[English](README.md) | **简体中文** | [设计规范](DESIGN.md)
+
+面向人类审阅者的只读可视化报告器与静态阅读器，用于快速阅读 [`@dsh-agent-rsi/replay`](https://github.com/dsh-agent-rsi/replay) 生成的 JSON v1 产物（以及未来的 `dsh-agent-rsi/eval` 产物）。
+
+- **零运行时依赖**：Node.js `>= 22` 纯 ESM，`src/` 核心不依赖任何 `node:*` 内置模块。
+- **严格只读**：永不调用 `dsh` / `git`，永不直接读取 `$DSH_HOME`，不发起任何网络请求。
+- **一核三入口**：
+  1. **CLI（`dsh-reader` / `dsh-rsi-reader`）**：文件或管道输入，输出离线单文件 HTML 或 Markdown（**M1 已完成**）。
+  2. **静态网页**：可挂 GitHub Pages，拖入本地 JSON 即可浏览（**M2 规划中**）。
+  3. **DSH Web/Desktop 插件**：右侧栏 / 浮窗查看器，以 `<iframe sandbox="allow-scripts" srcdoc="...">` 沙箱渲染 `*.replay.json` / `*.eval.json` 与 `/view <file>`（**M2 规划中**）。
+
+## 使用方式（CLI）
+
+```bash
+# 从 dsh-replay 管道直接生成离线单文件 HTML 报告
+dsh-replay compare --id "$ID" --event "$CUT" --name concise --inject "简洁回答。" | dsh-reader --out compare.html
+
+# 读取 JSON 文件并输出 Markdown 摘要（根据 .md 后缀自动推断格式）
+dsh-reader fixtures/compare.replay.json --out compare.md
+
+# 通过 stdin 输出 Markdown 到 stdout（适合粘贴到 PR / Issue）
+dsh-replay inspect --id "$ID" --text | dsh-reader --format md
+
+# 自定义标题
+dsh-reader fixtures/inspect.replay.json --title "会话排查记录" --out trace.html
+```
+
+参数：`dsh-reader [FILE] [--format html|md] [--out PATH] [--title TEXT]`、`--help`、`--version`。
+
+## 支持的 `replay` v1 产物
+
+| `action` | 视图 |
+| --- | --- |
+| `compare` | A/B & A/A 对比工作台：实验元信息、耗时拆分、稳定性卡片、指标与差值总表（Token 五列独立、`null` 显示 `N/A`）、`finalText` 并排对照与行级差异、`workspaceDiff` 与 `crossDiff` 高亮查看器（含截断告警） |
+| `inspect` / `replay` | `Turn -> Step` 分层时间轴（保留精确 `seq`）、过滤栏（仅快照 / 仅工具 / 仅错误 / 关键词）、快照切点徽章与一键复制命令、失败工具默认展开标红、`--text` 未导出提示 |
+| `run` | 单分支执行摘要、五列独立 Token、`timing`、`notRestored` 边界提示与 `finalText` |
+| `record` | 录制摘要、`checkpoints` 列表与置顶 `missingCheckpoints` 告警表 |
+| `fork` | 子会话信息、快照元数据、`notRestored` 边界提示（`modelCalls: 0`） |
+| `recorder` | 生成的 patch 路径、`store` 与 `root` |
+| error envelope | 醒目错误卡片（`schemaVersion: 1`，`error.message`） |
+
+所有视图底部均附带默认折叠的「原始 JSON」抽屉。
+
+## 安全模型
+
+所有来自 JSON 的文本均按不可信数据处理：
+
+- HTML 输出严格转义实体，内嵌 JSON `<script>` 转义 `<` → `\u003c`、`\u2028`、`\u2029`，自带严格 CSP（`default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:;`），交互脚本仅使用 `textContent` 更新 DOM。
+- Markdown 输出使用动态反引号围栏长度，表格单元格转义 `|` 与换行。
+- Token 统计严格遵循 `replay` 的 `PROTOCOL.zh-CN.md`：绝不将 `reasoningTokens` 累加进 `outputTokens`，`null` 显式显示为 `N/A`。
+
+## 开发与测试
+
+```bash
+npm test
+```
+
+## 许可
+
+[MIT](LICENSE)

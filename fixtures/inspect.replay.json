@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "action": "inspect",
+  "id": "session-inspect-demo",
+  "count": 10,
+  "at": 9,
+  "store": "/home/demo/.dsh/replay-stores/abcd1234ef567890",
+  "events": [
+    { "seq": 0, "type": "turn/start", "turn": 1 },
+    { "seq": 1, "type": "step/start", "turn": 1, "step": 1, "hasSnapshot": true },
+    { "seq": 2, "type": "user/message", "turn": 1, "step": 1, "text": "Fix greet() so empty names return Hello, world." },
+    { "seq": 3, "type": "tool/call", "turn": 1, "step": 1, "tool": "read_file" },
+    { "seq": 4, "type": "tool/result", "turn": 1, "step": 1, "failed": true, "text": "ENOENT: src/missing.js not found" },
+    { "seq": 5, "type": "step/end", "turn": 1, "step": 1, "hasSnapshot": true },
+    { "seq": 6, "type": "step/start", "turn": 1, "step": 2, "hasSnapshot": false },
+    { "seq": 7, "type": "tool/call", "turn": 1, "step": 2, "tool": "edit_file" },
+    { "seq": 8, "type": "assistant/message", "turn": 1, "step": 2, "text": "Fixed greet() in src/greet.js." },
+    { "seq": 9, "type": "turn/end", "turn": 1, "reason": "completed" }
+  ]
+}
