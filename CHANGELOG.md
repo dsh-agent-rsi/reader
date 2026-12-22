@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-22
+
+### Added
+- Multi-agent DAG graph views, full-tree metrics and comparison deltas, and `subagentCheckpoints` tables across HTML, Markdown, and the rebuilt DSH Web/Desktop plugin (`lib/client.js`).
+- Support for `@dsh-agent-rsi/eval` multi-agent `resourceDeltas.tree` and `subagentCount` in `eval` compare reports.
+- Adaptive light/dark SVG cover banners (`assets/banner-light.svg`, `assets/banner-dark.svg`) and aligned README navigation and Shields.io status badges, bundled in npm tarballs.
+
 ## [0.1.0] - 2026-12-22
 
 ### Added

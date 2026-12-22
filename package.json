@@ -1,6 +1,6 @@
 {
   "name": "@dsh-agent-rsi/reader",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Read-only human viewer and report generator for DeepSeek Harness replay and eval JSON artifacts.",
   "type": "module",
   "main": "./src/index.mjs",

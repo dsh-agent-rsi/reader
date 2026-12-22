@@ -24,9 +24,10 @@ test('CLI supports --help, --version, file input, stdin pipe, and format inferen
   assert.equal(help.status, 0)
   assert.match(help.stdout, /dsh-reader/)
 
+  const pkg = JSON.parse(readFileSync(join(rootDir, 'package.json'), 'utf8'))
   const ver = runCli(['--version'])
   assert.equal(ver.status, 0)
-  assert.equal(ver.stdout.trim(), '0.1.0')
+  assert.equal(ver.stdout.trim(), pkg.version)
 
   const tmp = mkdtempSync(join(tmpdir(), 'dsh-reader-test-'))
   try {
