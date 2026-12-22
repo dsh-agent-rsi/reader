@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { linkSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -132,4 +132,32 @@ test('regression: CLI refuses overwriting input file (including symlink/hardlink
   } finally {
     rmSync(tmp, { recursive: true, force: true })
   }
+})
+
+test('regression: CLI handles delayed chunked stdin pipe without EAGAIN', async () => {
+  const payload = readFileSync(compareFixture)
+  const mid = Math.floor(payload.length / 2)
+  const result = await new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [cliPath, '--format', 'md'], {
+      stdio: ['pipe', 'pipe', 'pipe']
+    })
+    let stdout = ''
+    let stderr = ''
+    child.stdout.setEncoding('utf8')
+    child.stderr.setEncoding('utf8')
+    child.stdout.on('data', chunk => { stdout += chunk })
+    child.stderr.on('data', chunk => { stderr += chunk })
+    child.on('error', reject)
+    child.on('close', code => resolve({ code, stdout, stderr }))
+
+    // Delay before first chunk and between chunks to trigger non-blocking EAGAIN on sync readFileSync(0)
+    setTimeout(() => {
+      child.stdin.write(payload.subarray(0, mid))
+      setTimeout(() => {
+        child.stdin.end(payload.subarray(mid))
+      }, 80)
+    }, 150)
+  })
+  assert.equal(result.code, 0, result.stderr)
+  assert.ok(result.stdout.includes('## Arms & Metrics'))
 })

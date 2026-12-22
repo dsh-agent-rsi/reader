@@ -37,8 +37,36 @@ export function mdFence(text, lang = '') {
 export function mdCell(value) {
   if (value === null || value === undefined || value === '') return '—'
   return String(value)
-    .replace(/\r\n|\r|\n/g, '<br>')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
     .replaceAll('|', '\\|')
+    .replace(/\r\n|\r|\n/g, '<br>')
+}
+
+export function mdInline(value) {
+  if (value === null || value === undefined) return ''
+  return String(value)
+    .replace(/\r\n|\r|\n/g, ' ')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+}
+
+export function mdCode(value) {
+  const body = String(value ?? '').replace(/\r\n|\r|\n/g, ' ')
+  let maxRun = 0
+  const matches = body.match(/`+/g)
+  if (matches) {
+    for (const run of matches) {
+      if (run.length > maxRun) maxRun = run.length
+    }
+  }
+  const tick = '`'.repeat(maxRun + 1)
+  const pad = body.startsWith('`') || body.endsWith('`') || (body.startsWith(' ') && body.endsWith(' ') && body.trim().length > 0)
+    ? ' '
+    : ''
+  return `${tick}${pad}${body}${pad}${tick}`
 }
 
 export function shellQuote(value) {

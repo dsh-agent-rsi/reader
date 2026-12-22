@@ -85,11 +85,101 @@ export function createDshReaderClient(React, core) {
     }
   }
 
-  function decodeBytes(data) {
-    if (typeof data === 'string') return data
-    if (data instanceof Uint8Array) return new TextDecoder('utf-8', { fatal: false }).decode(data)
-    if (data && data.buffer) return new TextDecoder('utf-8', { fatal: false }).decode(new Uint8Array(data.buffer))
+  const DEFAULT_CHUNK_BYTES = 2 * 1024 * 1024
+  const MAX_TOTAL_BYTES = 32 * 1024 * 1024
+  const MAX_CHUNKS = 64
+
+  function decodeBase64Bytes(base64) {
+    const cleaned = base64.replace(/\s+/g, '')
+    if (!cleaned) return new Uint8Array(0)
+    if (cleaned.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(cleaned)) {
+      throw new Error('Invalid base64 payload from workspaceFiles.readBytes')
+    }
+    const binary = atob(cleaned)
+    const bytes = new Uint8Array(binary.length)
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i)
+    }
+    return bytes
+  }
+
+  function chunkToBytes(data) {
+    if (typeof data === 'string') return decodeBase64Bytes(data)
+    if (data instanceof Uint8Array) return data
+    if (data && data.buffer && Number.isInteger(data.byteLength)) {
+      return new Uint8Array(data.buffer, data.byteOffset ?? 0, data.byteLength)
+    }
+    if (data && data.buffer) return new Uint8Array(data.buffer)
     throw new Error('Unexpected file payload type')
+  }
+
+  function concatByteChunks(chunks, totalLength) {
+    if (chunks.length === 1) return chunks[0]
+    const merged = new Uint8Array(totalLength)
+    let pos = 0
+    for (const chunk of chunks) {
+      merged.set(chunk, pos)
+      pos += chunk.byteLength
+    }
+    return merged
+  }
+
+  async function readAllFileBytes(readBytes, sessionId, path, signal) {
+    const chunks = []
+    let offset = 0
+    let totalLength = 0
+    let chunkSize = DEFAULT_CHUNK_BYTES
+
+    for (let page = 0; page < MAX_CHUNKS; page++) {
+      if (signal.aborted) throw new Error('Aborted')
+      const res = await readBytes(sessionId, path, { range: { offset, length: chunkSize } }, signal)
+      if (!res || res.ok === false) {
+        const err = res?.error
+        const limit = Number(err?.details?.limit ?? err?.limit)
+        if (page === 0 && err?.code === 'workspace-file/too-large' && Number.isFinite(limit) && limit >= 1 && limit < chunkSize) {
+          chunkSize = Math.floor(limit)
+          continue
+        }
+        return { ok: false, error: err }
+      }
+
+      const payload = res.ok === true ? res.value : res
+      const bytes = chunkToBytes(payload?.data)
+      if (bytes.byteLength > 0) {
+        totalLength += bytes.byteLength
+        if (totalLength > MAX_TOTAL_BYTES) {
+          throw new Error(`Artifact exceeds maximum supported size (${MAX_TOTAL_BYTES} bytes)`)
+        }
+        chunks.push(bytes)
+        offset = (Number.isFinite(payload?.offset) ? payload.offset : offset) + bytes.byteLength
+      }
+
+      const explicitEof = typeof payload?.eof === 'boolean' ? payload.eof : null
+      const reportedSize = Number.isFinite(payload?.bytes) ? payload.bytes : null
+      if (explicitEof === true) break
+      if (bytes.byteLength === 0) {
+        if (explicitEof === false && reportedSize !== null && offset < reportedSize) {
+          throw new Error('Unexpected empty chunk before EOF from workspaceFiles.readBytes')
+        }
+        break
+      }
+      if (explicitEof === null) {
+        if (reportedSize !== null) {
+          if (offset >= reportedSize) break
+        } else if (bytes.byteLength < chunkSize) {
+          break
+        }
+      }
+      if (page === MAX_CHUNKS - 1) {
+        throw new Error(`Artifact exceeded maximum chunk count (${MAX_CHUNKS})`)
+      }
+    }
+
+    const merged = concatByteChunks(chunks, totalLength)
+    return {
+      ok: true,
+      text: new TextDecoder('utf-8', { fatal: false }).decode(merged)
+    }
   }
 
   function formatRemoteError(err) {
@@ -147,16 +237,13 @@ export function createDshReaderClient(React, core) {
 
       void (async () => {
         try {
-          const res = await readBytes(file.sessionId, file.path, controller.signal)
+          const loaded = await readAllFileBytes(readBytes, file.sessionId, file.path, controller.signal)
           if (controller.signal.aborted) return
-          if (!res || res.ok === false) {
-            const msg = formatRemoteError(res?.error)
-            setState({ status: 'error', html: '', error: `${t('readFailed')}${msg}` })
+          if (!loaded.ok) {
+            setState({ status: 'error', html: '', error: `${t('readFailed')}${formatRemoteError(loaded.error)}` })
             return
           }
-          const payload = res.ok === true ? res.value : res
-          const text = decodeBytes(payload?.data)
-          const html = renderArtifact(text, { format: 'html', title: basenameOf(address) })
+          const html = renderArtifact(loaded.text, { format: 'html', title: basenameOf(address) })
           setState({ status: 'ready', html, error: '' })
         } catch (err) {
           if (controller.signal.aborted) return
@@ -302,8 +389,8 @@ export function createDshReaderClient(React, core) {
         }]
       }), 'dsh-reader: tab type')
 
-      const readBytes = (sessionId, path, signal) =>
-        ctx.remote.workspaceFiles.readBytes(sessionId, path, {}, signal)
+      const readBytes = (sessionId, path, options, signal) =>
+        ctx.remote.workspaceFiles.readBytes(sessionId, path, options ?? {}, signal)
 
       ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register(
         {

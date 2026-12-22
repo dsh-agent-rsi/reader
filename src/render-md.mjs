@@ -1,4 +1,4 @@
-import { escapeHtml, mdCell, mdFence } from './escape.mjs'
+import { mdCell, mdCode, mdFence, mdInline } from './escape.mjs'
 import {
   TOKEN_FIELDS,
   TOKEN_LABELS,
@@ -11,15 +11,15 @@ import {
 } from './view.mjs'
 
 function heading(artifact, title) {
-  if (title) return `# ${title}`
+  if (title) return `# ${mdInline(title)}`
   const prefix = artifact.producer === 'eval' ? 'DSH Eval' : 'DSH Replay'
-  const idPart = artifact.sessionId ? ` · ${artifact.sessionId}` : ''
-  return `# ${prefix} · ${artifact.kind}${idPart}`
+  const idPart = artifact.sessionId ? ` · ${mdInline(artifact.sessionId)}` : ''
+  return `# ${prefix} · ${mdInline(artifact.kind)}${idPart}`
 }
 
 function renderNotRestoredMd(notRestored) {
   if (!Array.isArray(notRestored) || !notRestored.length) return ''
-  return `> **Not restored by Git snapshots:** ${notRestored.map(x => `\`${x}\``).join(', ')}\n`
+  return `> **Not restored by Git snapshots:** ${notRestored.map(x => mdCode(x)).join(', ')}\n`
 }
 
 function renderRawJsonDetails(raw) {
@@ -98,14 +98,14 @@ function renderCompareMd(artifact, title) {
   lines.push('## Final Text', '')
   for (const arm of d.arms) {
     const sameNote = arm.delta ? ` · sameFinalText: ${arm.delta.sameFinalText ? 'yes' : 'no'}` : ' · baseline'
-    lines.push('<details>', `<summary>${escapeHtml(arm.name)}${sameNote}</summary>`, '', mdFence(arm.finalText || '(empty)', 'text'), '', '</details>', '')
+    lines.push('<details>', `<summary>${mdInline(arm.name)}${sameNote}</summary>`, '', mdFence(arm.finalText || '(empty)', 'text'), '', '</details>', '')
   }
 
   lines.push('## Workspace Diffs (vs snapshot)', '')
   for (const arm of d.arms) {
     const wd = arm.workspaceDiff
     const counts = `A:${wd.addedFiles.length} M:${wd.changedFiles.length} D:${wd.deletedFiles.length}`
-    lines.push('<details>', `<summary>${escapeHtml(arm.name)} · ${counts}${wd.patchTruncated ? ' · TRUNCATED' : ''}</summary>`, '')
+    lines.push('<details>', `<summary>${mdInline(arm.name)} · ${counts}${wd.patchTruncated ? ' · TRUNCATED' : ''}</summary>`, '')
     if (wd.patchTruncated) {
       lines.push('> **Warning:** Patch was truncated by `replay` (`patchTruncated: true`).', '')
     }
@@ -116,14 +116,14 @@ function renderCompareMd(artifact, title) {
   if (d.deltas.length) {
     lines.push('## Cross-Arm Diffs (vs baseline)', '')
     for (const delta of d.deltas) {
-      lines.push('<details>', `<summary>${escapeHtml(delta.name)} · sameWorkspace: ${delta.sameWorkspace ? 'yes' : 'no'} · ${delta.filesDifferent.length} file(s) different${delta.crossDiffTruncated ? ' · TRUNCATED' : ''}</summary>`, '')
+      lines.push('<details>', `<summary>${mdInline(delta.name)} · sameWorkspace: ${delta.sameWorkspace ? 'yes' : 'no'} · ${delta.filesDifferent.length} file(s) different${delta.crossDiffTruncated ? ' · TRUNCATED' : ''}</summary>`, '')
       if (delta.crossDiffTruncated) {
         lines.push('> **Warning:** Cross-arm diff was truncated (`crossDiffTruncated: true`).', '')
       }
-      if (delta.changedFilesOnlyInBaseline.length) lines.push(`- Only in baseline: ${delta.changedFilesOnlyInBaseline.map(f => `\`${f}\``).join(', ')}`)
-      if (delta.changedFilesOnlyInVariant.length) lines.push(`- Only in variant: ${delta.changedFilesOnlyInVariant.map(f => `\`${f}\``).join(', ')}`)
-      if (delta.changedFilesInBoth.length) lines.push(`- In both: ${delta.changedFilesInBoth.map(f => `\`${f}\``).join(', ')}`)
-      if (delta.filesDifferent.length) lines.push(`- Files different: ${delta.filesDifferent.map(f => `\`${f}\``).join(', ')}`)
+      if (delta.changedFilesOnlyInBaseline.length) lines.push(`- Only in baseline: ${delta.changedFilesOnlyInBaseline.map(f => mdCode(f)).join(', ')}`)
+      if (delta.changedFilesOnlyInVariant.length) lines.push(`- Only in variant: ${delta.changedFilesOnlyInVariant.map(f => mdCode(f)).join(', ')}`)
+      if (delta.changedFilesInBoth.length) lines.push(`- In both: ${delta.changedFilesInBoth.map(f => mdCode(f)).join(', ')}`)
+      if (delta.filesDifferent.length) lines.push(`- Files different: ${delta.filesDifferent.map(f => mdCode(f)).join(', ')}`)
       lines.push('', mdFence(delta.crossDiff || '(identical workspace)', 'diff'), '', '</details>', '')
     }
   }
@@ -156,10 +156,10 @@ function renderTraceMd(artifact, title) {
   }
 
   for (const turn of d.turns) {
-    const turnNote = turn.reason ? ` (${turn.reason})` : ''
-    lines.push(`## ${turn.label}${turnNote}`, '')
+    const turnNote = turn.reason ? ` (${mdInline(turn.reason)})` : ''
+    lines.push(`## ${mdInline(turn.label)}${turnNote}`, '')
     for (const step of turn.steps) {
-      lines.push(`### ${step.label}`, '')
+      lines.push(`### ${mdInline(step.label)}`, '')
       lines.push('| seq | type | detail | snapshot |', '| --- | --- | --- | --- |')
       for (const ev of step.events) {
         const parts = []
@@ -179,10 +179,10 @@ function renderTraceMd(artifact, title) {
       for (const ev of step.events) {
         if (ev.hasSnapshot === true && d.id) {
           const cmds = buildReplayCommands(d.id, ev.seq, { store: d.store })
-          lines.push(`- Snapshot at \`seq ${ev.seq}\`: \`${cmds.run}\``)
+          lines.push(`- Snapshot at ${mdCode(`seq ${ev.seq}`)}: ${mdCode(cmds.run)}`)
         }
         if (Object.hasOwn(ev, 'text') && typeof ev.text === 'string') {
-          lines.push('', '<details>', `<summary>seq ${escapeHtml(ev.seq)} · ${escapeHtml(ev.type)}${ev.failed ? ' (FAILED)' : ''}</summary>`, '', mdFence(ev.text, 'text'), '', '</details>')
+          lines.push('', '<details>', `<summary>seq ${mdInline(ev.seq)} · ${mdInline(ev.type)}${ev.failed ? ' (FAILED)' : ''}</summary>`, '', mdFence(ev.text, 'text'), '', '</details>')
         }
       }
       lines.push('')
@@ -312,18 +312,23 @@ function renderErrorMd(artifact, title) {
 
 function renderEvalEvaluatorsMd(evaluators) {
   if (!evaluators.length) return ['_No evaluators._', '']
-  const lines = [
-    '| Evaluator | Type | Required | Status | Score | Duration | Explain |',
-    '| --- | --- | --- | --- | --- | --- | --- |'
-  ]
+  const hasWinner = evaluators.some(ev => ev.winner !== null && ev.winner !== undefined)
+  const header = hasWinner
+    ? '| Evaluator | Type | Required | Status | Winner | Score | Duration | Explain |'
+    : '| Evaluator | Type | Required | Status | Score | Duration | Explain |'
+  const sep = hasWinner
+    ? '| --- | --- | --- | --- | --- | --- | --- | --- |'
+    : '| --- | --- | --- | --- | --- | --- | --- |'
+  const lines = [header, sep]
   for (const ev of evaluators) {
     const score = ev.verdict.score === null ? 'N/A' : String(ev.verdict.score)
-    lines.push(`| ${mdCell(ev.id)} | ${mdCell(ev.type)} | ${ev.required ? 'yes' : 'no'} | ${mdCell(ev.verdict.status)} | ${mdCell(score)} | ${mdCell(formatMs(ev.durationMs))} | ${mdCell(ev.verdict.explain)} |`)
+    const winnerPart = hasWinner ? ` ${mdCell(ev.winner)} |` : ''
+    lines.push(`| ${mdCell(ev.id)} | ${mdCell(ev.type)} | ${ev.required ? 'yes' : 'no'} | ${mdCell(ev.verdict.status)} |${winnerPart} ${mdCell(score)} | ${mdCell(formatMs(ev.durationMs))} | ${mdCell(ev.verdict.explain)} |`)
   }
   lines.push('')
   for (const ev of evaluators) {
     if (ev.evidence && Object.keys(ev.evidence).length) {
-      lines.push('<details>', `<summary>Evidence: ${escapeHtml(ev.id)}</summary>`, '')
+      lines.push('<details>', `<summary>Evidence: ${mdInline(ev.id)}</summary>`, '')
       if (typeof ev.evidence.stdoutTail === 'string' && ev.evidence.stdoutTail) {
         lines.push('**stdoutTail:**', '', mdFence(ev.evidence.stdoutTail, 'text'), '')
       }
@@ -362,7 +367,7 @@ function renderEvalEvaluateMd(artifact, title) {
   const d = artifact.data
   const scoreStr = d.verdict.score === null ? 'N/A' : String(d.verdict.score)
   const lines = [heading(artifact, title), '']
-  lines.push(`> **Verdict:** \`${d.verdict.status}\` · **Score:** ${scoreStr}${d.verdict.explain ? ` — ${d.verdict.explain.replace(/\r\n|\r|\n/g, ' ')}` : ''}`, '')
+  lines.push(`> **Verdict:** ${mdCode(d.verdict.status)} · **Score:** ${mdInline(scoreStr)}${d.verdict.explain ? ` — ${mdInline(d.verdict.explain)}` : ''}`, '')
   lines.push('| Field | Value |', '| --- | --- |')
   lines.push(`| task | ${mdCell(d.task)} |`)
   lines.push(`| resultId | ${mdCell(d.provenance?.resultId)} |`)
@@ -379,7 +384,7 @@ function renderEvalCompareMd(artifact, title) {
   const d = artifact.data
   const scoreStr = d.verdict.score === null ? 'N/A' : String(d.verdict.score)
   const lines = [heading(artifact, title), '']
-  lines.push(`> **Verdict:** \`${d.verdict.status}\` · **Score:** ${scoreStr}${d.verdict.explain ? ` — ${d.verdict.explain.replace(/\r\n|\r|\n/g, ' ')}` : ''}`, '')
+  lines.push(`> **Verdict:** ${mdCode(d.verdict.status)} · **Score:** ${mdInline(scoreStr)}${d.verdict.explain ? ` — ${mdInline(d.verdict.explain)}` : ''}`, '')
   lines.push('| Field | Value |', '| --- | --- |')
   lines.push(`| task | ${mdCell(d.task)} |`)
   lines.push(`| baseline | ${mdCell(d.baseline)} |`)
@@ -419,14 +424,109 @@ function renderEvalCompareMd(artifact, title) {
 
     for (const cmp of d.comparisons) {
       if (cmp.pairwise.length) {
-        lines.push(`### Pairwise: ${cmp.name}`, '', ...renderEvalEvaluatorsMd(cmp.pairwise))
+        lines.push(`### Pairwise: ${mdInline(cmp.name)}`, '', ...renderEvalEvaluatorsMd(cmp.pairwise))
       }
     }
   }
 
   for (const arm of d.arms) {
     if (arm.evaluators.length) {
-      lines.push('<details>', `<summary>Evaluators: ${escapeHtml(arm.name)}</summary>`, '', ...renderEvalEvaluatorsMd(arm.evaluators), '</details>', '')
+      lines.push('<details>', `<summary>Evaluators: ${mdInline(arm.name)}</summary>`, '', ...renderEvalEvaluatorsMd(arm.evaluators), '</details>', '')
+    }
+  }
+
+  lines.push(renderRawJsonDetails(artifact.raw))
+  return lines.join('\n') + '\n'
+}
+
+function formatRateMd(val) {
+  return Number.isFinite(val) ? `${(val * 100).toFixed(1)}%` : 'N/A'
+}
+
+function formatWilsonMd(w) {
+  if (!w || !Number.isFinite(w.low) || !Number.isFinite(w.high)) return 'N/A'
+  return `[${(w.low * 100).toFixed(1)}%, ${(w.high * 100).toFixed(1)}%]`
+}
+
+function formatStatMd(val) {
+  if (!Number.isFinite(val)) return 'N/A'
+  if (Math.abs(val) >= 100 || Number.isInteger(val)) return String(Math.round(val * 100) / 100)
+  return val.toFixed(3).replace(/\.?0+$/, '')
+}
+
+function formatPValueMd(p) {
+  if (!Number.isFinite(p)) return 'N/A'
+  return p < 0.0001 ? p.toExponential(2) : p.toFixed(4)
+}
+
+function renderNumericSummaryMd(label, seriesObj) {
+  const entries = seriesObj && typeof seriesObj === 'object' ? Object.entries(seriesObj) : []
+  if (!entries.length) return []
+  const lines = [
+    `**${mdInline(label)}**`,
+    '',
+    '| Metric | n | Missing | Mean | Median | Min | Max | SD | SE | MAD | IQR |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |'
+  ]
+  for (const [metric, s] of entries) {
+    const st = s && typeof s === 'object' ? s : {}
+    lines.push(`| ${mdCell(metric)} | ${mdCell(st.n ?? 0)} | ${mdCell(st.missing ?? 0)} | ${mdCell(formatStatMd(st.mean))} | ${mdCell(formatStatMd(st.median))} | ${mdCell(formatStatMd(st.min))} | ${mdCell(formatStatMd(st.max))} | ${mdCell(formatStatMd(st.sd))} | ${mdCell(formatStatMd(st.se))} | ${mdCell(formatStatMd(st.mad))} | ${mdCell(formatStatMd(st.iqr))} |`)
+  }
+  lines.push('')
+  return lines
+}
+
+function renderEvalAggregateMd(artifact, title) {
+  const d = artifact.data
+  const scoreStr = d.verdict.score === null ? 'N/A' : String(d.verdict.score)
+  const lines = [heading(artifact, title), '']
+  lines.push(`> **Verdict:** ${mdCode(d.verdict.status)} · **Score:** ${mdInline(scoreStr)}${d.verdict.explain ? ` — ${mdInline(d.verdict.explain)}` : ''}`, '')
+  lines.push('| Field | Value |', '| --- | --- |')
+  lines.push(`| baseline | ${mdCell(d.baseline)} |`)
+  lines.push(`| taskCount | ${mdCell(d.taskCount)} |`)
+  lines.push(`| taskPassRule | ${mdCell(d.taskPassRule)} |`)
+  lines.push(`| configHash | ${mdCell(d.provenance?.configHash)} |`)
+  lines.push(`| configPath | ${mdCell(d.provenance?.configPath)} |`)
+  lines.push(`| durationMs | ${mdCell(formatMs(d.provenance?.durationMs))} |`)
+  lines.push('')
+
+  lines.push('## Group Reliability', '')
+  lines.push('| Group | Tasks | Runs | Pass/Total | Pass Rate | Strict Rate | Wilson 95% CI | Flaky | Task Pass/Total |')
+  lines.push('| --- | --- | --- | --- | --- | --- | --- | --- | --- |')
+  for (const g of d.groups) {
+    const label = g.name === d.baseline ? `${g.name} (baseline)` : g.name
+    const b = g.binary ?? {}
+    const tb = g.taskBinary ?? {}
+    lines.push(`| ${mdCell(label)} | ${mdCell(g.taskCount)} | ${mdCell(g.repeatCount)} | ${mdCell(`${b.pass ?? 0}/${b.total ?? 0}`)} | ${mdCell(formatRateMd(b.passRate))} | ${mdCell(formatRateMd(b.strictPassRate))} | ${mdCell(formatWilsonMd(b.wilson95))} | ${b.flaky ? 'flaky' : 'stable'} | ${mdCell(`${tb.pass ?? 0}/${tb.total ?? 0}`)} |`)
+  }
+  lines.push('')
+
+  if (d.comparisons.length) {
+    lines.push('## Treatment Comparisons', '')
+    lines.push('| Treatment | Verdict | McNemar | Discordant | p-value | Power | Explain |')
+    lines.push('| --- | --- | --- | --- | --- | --- | --- |')
+    for (const cmp of d.comparisons) {
+      const m = cmp.mcnemar
+      const mStatus = m ? m.status : '—'
+      const mCounts = m ? `b=${m.b ?? 0}, c=${m.c ?? 0} (d=${m.discordant ?? 0})` : '—'
+      const mP = m ? formatPValueMd(m.pValue) : '—'
+      const mPower = m ? (m.underpowered ? 'underpowered' : (m.significant ? 'significant' : 'not sig')) : '—'
+      lines.push(`| ${mdCell(cmp.name)} | ${mdCell(cmp.verdict.status)} | ${mdCell(mStatus)} | ${mdCell(mCounts)} | ${mdCell(mP)} | ${mdCell(mPower)} | ${mdCell(cmp.verdict.explain)} |`)
+    }
+    lines.push('')
+
+    for (const cmp of d.comparisons) {
+      if (cmp.gates.length) {
+        lines.push('<details>', `<summary>Aggregate Gates: ${mdInline(cmp.name)}</summary>`, '', ...renderEvalEvaluatorsMd(cmp.gates), '</details>', '')
+      }
+    }
+  }
+
+  for (const g of d.groups) {
+    const scoreLines = renderNumericSummaryMd('Scores', g.scores)
+    const resourceLines = renderNumericSummaryMd('Resources', g.resources)
+    if (scoreLines.length || resourceLines.length) {
+      lines.push('<details>', `<summary>Dispersion Stats: ${mdInline(g.name)}</summary>`, '', ...scoreLines, ...resourceLines, '</details>', '')
     }
   }
 
@@ -446,6 +546,7 @@ export function renderMarkdown(artifact, { title } = {}) {
     case 'eval-validate': return renderEvalValidateMd(artifact, title)
     case 'eval-evaluate': return renderEvalEvaluateMd(artifact, title)
     case 'eval-compare': return renderEvalCompareMd(artifact, title)
+    case 'eval-aggregate': return renderEvalAggregateMd(artifact, title)
     case 'error': return renderErrorMd(artifact, title)
     default:
       throw new Error(`Unsupported artifact kind: ${String(artifact.kind)}`)

@@ -260,3 +260,69 @@ test('eval-v1 HTML and Markdown render validate, evaluate, compare, and error wi
   assert.ok(renderArtifact(evalErr, { format: 'html' }).includes('Eval Error'))
   assert.ok(renderArtifact(evalErr, { format: 'md' }).startsWith('# DSH Eval · error'))
 })
+
+test('regression: Markdown escaping blocks HTML/newline/backtick breakouts outside fences', () => {
+  const cmp = JSON.parse(loadFixture('compare.replay.json'))
+  cmp.arms[0].name = 'arm</summary><img src=x onerror=alert(1)>\n# INJECTED'
+  cmp.comparison.deltas[0].filesDifferent = ['a`b.js', 'c\n- injected']
+  const cmpMd = renderArtifact(cmp, { format: 'md', title: 'Safe\n# Title <script>alert(1)</script>' })
+  const cmpMdBody = cmpMd.split('<summary>Raw JSON</summary>')[0]
+  assert.ok(!cmpMdBody.includes('<img src=x onerror=alert(1)>'))
+  assert.ok(!cmpMdBody.includes('</summary><img'))
+  assert.ok(!cmpMdBody.includes('<script>alert(1)</script>'))
+  assert.ok(!cmpMdBody.includes('\n# INJECTED'))
+  assert.ok(!cmpMdBody.includes('\n# Title'))
+  assert.ok(cmpMdBody.includes('``a`b.js``'))
+
+  const evalCmp = JSON.parse(loadFixture('eval-compare.eval.json'))
+  evalCmp.verdict.explain = 'line1\n# SPOOFED <img src=x onerror=alert(1)>'
+  evalCmp.comparisons[0].name = 'cand\n## Evil <script>x</script>'
+  evalCmp.comparisons[0].pairwise[0].id = 'judge</summary><svg onload=1>'
+  evalCmp.comparisons[0].pairwise[0].verdict.explain = '<details open>pipe|here'
+  evalCmp.comparisons[0].pairwise[0].winner = 'treatment'
+
+  const evalMd = renderArtifact(evalCmp, { format: 'md' })
+  const evalMdBody = evalMd.split('<summary>Raw JSON</summary>')[0]
+  assert.ok(!evalMdBody.includes('\n# SPOOFED'))
+  assert.ok(!evalMdBody.includes('\n## Evil'))
+  assert.ok(!evalMdBody.includes('<img src=x onerror=alert(1)>'))
+  assert.ok(!evalMdBody.includes('<script>x</script>'))
+  assert.ok(!evalMdBody.includes('<svg onload=1>'))
+  assert.ok(!evalMdBody.includes('<details open>pipe'))
+  assert.ok(evalMdBody.includes('&lt;details open&gt;pipe\\|here'))
+  assert.ok(evalMdBody.includes('| Winner |'))
+  assert.ok(evalMdBody.includes('| treatment |'))
+
+  const evalHtml = renderArtifact(evalCmp, { format: 'html' })
+  assert.ok(evalHtml.includes('<th>Winner</th>'))
+  assert.ok(evalHtml.includes('>treatment<'))
+})
+
+test('regression: eval-aggregate renders Wilson CI, flaky badge, McNemar, gates, and dispersion stats with escaping', () => {
+  const agg = JSON.parse(loadFixture('eval-aggregate.eval.json'))
+  agg.verdict.explain = 'Summary <img src=x onerror=alert(1)>'
+  const html = renderArtifact(agg, { format: 'html' })
+  assert.ok(html.includes('Group Reliability'))
+  assert.ok(html.includes('Wilson 95% CI'))
+  assert.ok(html.includes('flaky'))
+  assert.ok(html.includes('Treatment Comparisons (Task-level Exact One-sided McNemar)'))
+  assert.ok(html.includes('underpowered'))
+  assert.ok(html.includes('Aggregate Gates: concise (3)'))
+  assert.ok(html.includes('latency-check'))
+  assert.ok(html.includes('rel-check'))
+  assert.ok(html.includes('Dispersion Stats: baseline'))
+  assert.ok(html.includes('resources.durationMs') || html.includes('durationMs'))
+  assert.ok(!html.includes('<img src=x onerror=alert(1)>'))
+
+  const md = renderArtifact(agg, { format: 'md' })
+  const mdBody = md.split('<summary>Raw JSON</summary>')[0]
+  assert.ok(mdBody.startsWith('# DSH Eval · eval-aggregate'))
+  assert.ok(mdBody.includes('## Group Reliability'))
+  assert.ok(mdBody.includes('Wilson 95% CI'))
+  assert.ok(mdBody.includes('| flaky |'))
+  assert.ok(mdBody.includes('## Treatment Comparisons'))
+  assert.ok(mdBody.includes('Aggregate Gates: concise'))
+  assert.ok(mdBody.includes('Dispersion Stats: concise'))
+  assert.ok(mdBody.includes('latency-check'))
+  assert.ok(!mdBody.includes('<img src=x onerror=alert(1)>'))
+})

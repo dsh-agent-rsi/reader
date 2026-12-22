@@ -111,17 +111,25 @@ export function resolveFormat(formatOpt, outPath) {
   return 'html'
 }
 
-function readInput(filePath) {
+async function readStdin() {
+  const chunks = []
+  for await (const chunk of process.stdin) {
+    chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk)
+  }
+  return Buffer.concat(chunks).toString('utf8')
+}
+
+async function readInput(filePath) {
   if (filePath !== null) {
     return readFileSync(resolve(filePath), 'utf8')
   }
   if (process.stdin.isTTY) {
     throw new Error('No input provided. Pass a JSON file path or pipe JSON via stdin. Use --help for usage.')
   }
-  return readFileSync(0, 'utf8')
+  return readStdin()
 }
 
-function main() {
+async function main() {
   const opts = parseCliArgs(process.argv.slice(2))
   if (opts.help) {
     console.log(HELP_TEXT)
@@ -146,7 +154,7 @@ function main() {
       }
     }
   }
-  const rawText = readInput(opts.file)
+  const rawText = await readInput(opts.file)
   const output = renderArtifact(rawText, {
     format,
     ...(opts.title !== null && { title: opts.title })
@@ -159,9 +167,7 @@ function main() {
   }
 }
 
-try {
-  main()
-} catch (err) {
+main().catch(err => {
   console.error(`dsh-reader error: ${err.message}`)
   process.exitCode = 1
-}
+})

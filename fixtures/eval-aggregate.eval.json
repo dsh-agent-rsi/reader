@@ -1,0 +1,1251 @@
+{
+  "schemaVersion": 1,
+  "producer": "dsh-agent-rsi/eval",
+  "action": "aggregate",
+  "baseline": "baseline",
+  "taskCount": 2,
+  "taskPassRule": "majority",
+  "verdict": {
+    "status": "pass",
+    "score": null,
+    "explain": "1/1 treatment group(s) passed aggregate gates (concise)."
+  },
+  "groups": {
+    "baseline": {
+      "name": "baseline",
+      "taskCount": 2,
+      "repeatCount": 6,
+      "binary": {
+        "total": 6,
+        "pass": 1,
+        "fail": 5,
+        "inconclusive": 0,
+        "error": 0,
+        "skipped": 0,
+        "decisive": 6,
+        "passRate": 0.16666666666666666,
+        "strictPassRate": 0.16666666666666666,
+        "passAll": false,
+        "flaky": true,
+        "wilson95": {
+          "low": 0.030053369748306635,
+          "high": 0.5635028221864702
+        }
+      },
+      "taskBinary": {
+        "total": 2,
+        "pass": 0,
+        "fail": 2,
+        "inconclusive": 0,
+        "error": 0,
+        "skipped": 0,
+        "decisive": 2,
+        "passRate": 0,
+        "strictPassRate": 0,
+        "passAll": false,
+        "flaky": false,
+        "wilson95": {
+          "low": 0,
+          "high": 0.6576197724933469
+        }
+      },
+      "scores": {
+        "verdict.score": {
+          "n": 6,
+          "missing": 0,
+          "mean": 0.16666666666666666,
+          "median": 0,
+          "min": 0,
+          "max": 1,
+          "range": 1,
+          "sd": 0.408248290463863,
+          "se": 0.16666666666666669,
+          "mad": 0,
+          "iqr": 0
+        },
+        "evaluator:tests.score": {
+          "n": 6,
+          "missing": 0,
+          "mean": 0.16666666666666666,
+          "median": 0,
+          "min": 0,
+          "max": 1,
+          "range": 1,
+          "sd": 0.408248290463863,
+          "se": 0.16666666666666669,
+          "mad": 0,
+          "iqr": 0
+        }
+      },
+      "resources": {
+        "steps": {
+          "n": 6,
+          "missing": 0,
+          "mean": 4.166666666666667,
+          "median": 4,
+          "min": 3,
+          "max": 5,
+          "range": 2,
+          "sd": 0.752772652709081,
+          "se": 0.3073181485764296,
+          "mad": 0.7413,
+          "iqr": 0.75
+        },
+        "modelCalls": {
+          "n": 6,
+          "missing": 0,
+          "mean": 4.166666666666667,
+          "median": 4,
+          "min": 3,
+          "max": 5,
+          "range": 2,
+          "sd": 0.752772652709081,
+          "se": 0.3073181485764296,
+          "mad": 0.7413,
+          "iqr": 0.75
+        },
+        "toolCalls": {
+          "n": 6,
+          "missing": 0,
+          "mean": 2,
+          "median": 2,
+          "min": 1,
+          "max": 3,
+          "range": 2,
+          "sd": 0.6324555320336759,
+          "se": 0.25819888974716115,
+          "mad": 0,
+          "iqr": 0
+        },
+        "toolErrors": {
+          "n": 6,
+          "missing": 0,
+          "mean": 0.5,
+          "median": 0.5,
+          "min": 0,
+          "max": 1,
+          "range": 1,
+          "sd": 0.5477225575051661,
+          "se": 0.22360679774997896,
+          "mad": 0.7413,
+          "iqr": 1
+        },
+        "durationMs": {
+          "n": 6,
+          "missing": 0,
+          "mean": 2150,
+          "median": 2100,
+          "min": 1800,
+          "max": 2500,
+          "range": 700,
+          "sd": 258.8435821108957,
+          "se": 105.67244989431573,
+          "mad": 296.52,
+          "iqr": 300
+        },
+        "usage.inputTokens": {
+          "n": 6,
+          "missing": 0,
+          "mean": 993.3333333333334,
+          "median": 980,
+          "min": 900,
+          "max": 1100,
+          "range": 200,
+          "sd": 72.5718035235908,
+          "se": 29.627314724385297,
+          "mad": 74.13,
+          "iqr": 85
+        },
+        "usage.cacheReadTokens": {
+          "n": 0,
+          "missing": 6,
+          "mean": null,
+          "median": null,
+          "min": null,
+          "max": null,
+          "range": null,
+          "sd": null,
+          "se": null,
+          "mad": null,
+          "iqr": null
+        },
+        "usage.cacheWriteTokens": {
+          "n": 0,
+          "missing": 6,
+          "mean": null,
+          "median": null,
+          "min": null,
+          "max": null,
+          "range": null,
+          "sd": null,
+          "se": null,
+          "mad": null,
+          "iqr": null
+        },
+        "usage.outputTokens": {
+          "n": 6,
+          "missing": 0,
+          "mean": 199.16666666666666,
+          "median": 197.5,
+          "min": 180,
+          "max": 220,
+          "range": 40,
+          "sd": 14.288690166235206,
+          "se": 5.833333333333334,
+          "mad": 14.825999999999999,
+          "iqr": 16.25
+        },
+        "usage.reasoningTokens": {
+          "n": 6,
+          "missing": 0,
+          "mean": 49.166666666666664,
+          "median": 47.5,
+          "min": 40,
+          "max": 60,
+          "range": 20,
+          "sd": 7.359800721939872,
+          "se": 3.004626062886658,
+          "mad": 7.412999999999999,
+          "iqr": 8.75
+        }
+      },
+      "perTask": [
+        {
+          "taskId": "task-alpha",
+          "repeatCount": 3,
+          "binary": {
+            "total": 3,
+            "pass": 1,
+            "fail": 2,
+            "inconclusive": 0,
+            "error": 0,
+            "skipped": 0,
+            "decisive": 3,
+            "passRate": 0.3333333333333333,
+            "strictPassRate": 0.3333333333333333,
+            "passAll": false,
+            "flaky": true,
+            "wilson95": {
+              "low": 0.06149194472039615,
+              "high": 0.7923403991979523
+            }
+          },
+          "taskOutcome": "fail",
+          "scores": {
+            "verdict.score": {
+              "n": 3,
+              "missing": 0,
+              "mean": 0.3333333333333333,
+              "median": 0,
+              "min": 0,
+              "max": 1,
+              "range": 1,
+              "sd": 0.5773502691896258,
+              "se": 0.33333333333333337,
+              "mad": 0,
+              "iqr": 0.5
+            },
+            "evaluator:tests.score": {
+              "n": 3,
+              "missing": 0,
+              "mean": 0.3333333333333333,
+              "median": 0,
+              "min": 0,
+              "max": 1,
+              "range": 1,
+              "sd": 0.5773502691896258,
+              "se": 0.33333333333333337,
+              "mad": 0,
+              "iqr": 0.5
+            }
+          },
+          "resources": {
+            "steps": {
+              "n": 3,
+              "missing": 0,
+              "mean": 4,
+              "median": 4,
+              "min": 3,
+              "max": 5,
+              "range": 2,
+              "sd": 1,
+              "se": 0.5773502691896258,
+              "mad": 1.4826,
+              "iqr": 1
+            },
+            "modelCalls": {
+              "n": 3,
+              "missing": 0,
+              "mean": 4,
+              "median": 4,
+              "min": 3,
+              "max": 5,
+              "range": 2,
+              "sd": 1,
+              "se": 0.5773502691896258,
+              "mad": 1.4826,
+              "iqr": 1
+            },
+            "toolCalls": {
+              "n": 3,
+              "missing": 0,
+              "mean": 2,
+              "median": 2,
+              "min": 1,
+              "max": 3,
+              "range": 2,
+              "sd": 1,
+              "se": 0.5773502691896258,
+              "mad": 1.4826,
+              "iqr": 1
+            },
+            "toolErrors": {
+              "n": 3,
+              "missing": 0,
+              "mean": 0.6666666666666666,
+              "median": 1,
+              "min": 0,
+              "max": 1,
+              "range": 1,
+              "sd": 0.5773502691896258,
+              "se": 0.33333333333333337,
+              "mad": 0,
+              "iqr": 0.5
+            },
+            "durationMs": {
+              "n": 3,
+              "missing": 0,
+              "mean": 2133.3333333333335,
+              "median": 2100,
+              "min": 1800,
+              "max": 2500,
+              "range": 700,
+              "sd": 351.1884584284246,
+              "se": 202.75875100994065,
+              "mad": 444.78,
+              "iqr": 350
+            },
+            "usage.inputTokens": {
+              "n": 3,
+              "missing": 0,
+              "mean": 1000,
+              "median": 1000,
+              "min": 900,
+              "max": 1100,
+              "range": 200,
+              "sd": 100,
+              "se": 57.73502691896258,
+              "mad": 148.26,
+              "iqr": 100
+            },
+            "usage.cacheReadTokens": {
+              "n": 0,
+              "missing": 3,
+              "mean": null,
+              "median": null,
+              "min": null,
+              "max": null,
+              "range": null,
+              "sd": null,
+              "se": null,
+              "mad": null,
+              "iqr": null
+            },
+            "usage.cacheWriteTokens": {
+              "n": 0,
+              "missing": 3,
+              "mean": null,
+              "median": null,
+              "min": null,
+              "max": null,
+              "range": null,
+              "sd": null,
+              "se": null,
+              "mad": null,
+              "iqr": null
+            },
+            "usage.outputTokens": {
+              "n": 3,
+              "missing": 0,
+              "mean": 200,
+              "median": 200,
+              "min": 180,
+              "max": 220,
+              "range": 40,
+              "sd": 20,
+              "se": 11.547005383792516,
+              "mad": 29.651999999999997,
+              "iqr": 20
+            },
+            "usage.reasoningTokens": {
+              "n": 3,
+              "missing": 0,
+              "mean": 50,
+              "median": 50,
+              "min": 40,
+              "max": 60,
+              "range": 20,
+              "sd": 10,
+              "se": 5.773502691896258,
+              "mad": 14.825999999999999,
+              "iqr": 10
+            }
+          }
+        },
+        {
+          "taskId": "task-beta",
+          "repeatCount": 3,
+          "binary": {
+            "total": 3,
+            "pass": 0,
+            "fail": 3,
+            "inconclusive": 0,
+            "error": 0,
+            "skipped": 0,
+            "decisive": 3,
+            "passRate": 0,
+            "strictPassRate": 0,
+            "passAll": false,
+            "flaky": false,
+            "wilson95": {
+              "low": 0,
+              "high": 0.5614970317550455
+            }
+          },
+          "taskOutcome": "fail",
+          "scores": {
+            "verdict.score": {
+              "n": 3,
+              "missing": 0,
+              "mean": 0,
+              "median": 0,
+              "min": 0,
+              "max": 0,
+              "range": 0,
+              "sd": 0,
+              "se": 0,
+              "mad": 0,
+              "iqr": 0
+            },
+            "evaluator:tests.score": {
+              "n": 3,
+              "missing": 0,
+              "mean": 0,
+              "median": 0,
+              "min": 0,
+              "max": 0,
+              "range": 0,
+              "sd": 0,
+              "se": 0,
+              "mad": 0,
+              "iqr": 0
+            }
+          },
+          "resources": {
+            "steps": {
+              "n": 3,
+              "missing": 0,
+              "mean": 4.333333333333333,
+              "median": 4,
+              "min": 4,
+              "max": 5,
+              "range": 1,
+              "sd": 0.5773502691896258,
+              "se": 0.33333333333333337,
+              "mad": 0,
+              "iqr": 0.5
+            },
+            "modelCalls": {
+              "n": 3,
+              "missing": 0,
+              "mean": 4.333333333333333,
+              "median": 4,
+              "min": 4,
+              "max": 5,
+              "range": 1,
+              "sd": 0.5773502691896258,
+              "se": 0.33333333333333337,
+              "mad": 0,
+              "iqr": 0.5
+            },
+            "toolCalls": {
+              "n": 3,
+              "missing": 0,
+              "mean": 2,
+              "median": 2,
+              "min": 2,
+              "max": 2,
+              "range": 0,
+              "sd": 0,
+              "se": 0,
+              "mad": 0,
+              "iqr": 0
+            },
+            "toolErrors": {
+              "n": 3,
+              "missing": 0,
+              "mean": 0.3333333333333333,
+              "median": 0,
+              "min": 0,
+              "max": 1,
+              "range": 1,
+              "sd": 0.5773502691896258,
+              "se": 0.33333333333333337,
+              "mad": 0,
+              "iqr": 0.5
+            },
+            "durationMs": {
+              "n": 3,
+              "missing": 0,
+              "mean": 2166.6666666666665,
+              "median": 2100,
+              "min": 2000,
+              "max": 2400,
+              "range": 400,
+              "sd": 208.16659994661327,
+              "se": 120.18504251546632,
+              "mad": 148.26,
+              "iqr": 200
+            },
+            "usage.inputTokens": {
+              "n": 3,
+              "missing": 0,
+              "mean": 986.6666666666666,
+              "median": 960,
+              "min": 950,
+              "max": 1050,
+              "range": 100,
+              "sd": 55.07570547286102,
+              "se": 31.797973380564855,
+              "mad": 14.825999999999999,
+              "iqr": 50
+            },
+            "usage.cacheReadTokens": {
+              "n": 0,
+              "missing": 3,
+              "mean": null,
+              "median": null,
+              "min": null,
+              "max": null,
+              "range": null,
+              "sd": null,
+              "se": null,
+              "mad": null,
+              "iqr": null
+            },
+            "usage.cacheWriteTokens": {
+              "n": 0,
+              "missing": 3,
+              "mean": null,
+              "median": null,
+              "min": null,
+              "max": null,
+              "range": null,
+              "sd": null,
+              "se": null,
+              "mad": null,
+              "iqr": null
+            },
+            "usage.outputTokens": {
+              "n": 3,
+              "missing": 0,
+              "mean": 198.33333333333334,
+              "median": 195,
+              "min": 190,
+              "max": 210,
+              "range": 20,
+              "sd": 10.408329997330663,
+              "se": 6.009252125773315,
+              "mad": 7.412999999999999,
+              "iqr": 10
+            },
+            "usage.reasoningTokens": {
+              "n": 3,
+              "missing": 0,
+              "mean": 48.333333333333336,
+              "median": 45,
+              "min": 45,
+              "max": 55,
+              "range": 10,
+              "sd": 5.773502691896258,
+              "se": 3.333333333333334,
+              "mad": 0,
+              "iqr": 5
+            }
+          }
+        }
+      ]
+    },
+    "concise": {
+      "name": "concise",
+      "taskCount": 2,
+      "repeatCount": 6,
+      "binary": {
+        "total": 6,
+        "pass": 6,
+        "fail": 0,
+        "inconclusive": 0,
+        "error": 0,
+        "skipped": 0,
+        "decisive": 6,
+        "passRate": 1,
+        "strictPassRate": 1,
+        "passAll": true,
+        "flaky": false,
+        "wilson95": {
+          "low": 0.6096657120978346,
+          "high": 1
+        }
+      },
+      "taskBinary": {
+        "total": 2,
+        "pass": 2,
+        "fail": 0,
+        "inconclusive": 0,
+        "error": 0,
+        "skipped": 0,
+        "decisive": 2,
+        "passRate": 1,
+        "strictPassRate": 1,
+        "passAll": true,
+        "flaky": false,
+        "wilson95": {
+          "low": 0.34238022750665303,
+          "high": 1
+        }
+      },
+      "scores": {
+        "verdict.score": {
+          "n": 6,
+          "missing": 0,
+          "mean": 1,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "range": 0,
+          "sd": 0,
+          "se": 0,
+          "mad": 0,
+          "iqr": 0
+        },
+        "evaluator:tests.score": {
+          "n": 6,
+          "missing": 0,
+          "mean": 1,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "range": 0,
+          "sd": 0,
+          "se": 0,
+          "mad": 0,
+          "iqr": 0
+        }
+      },
+      "resources": {
+        "steps": {
+          "n": 6,
+          "missing": 0,
+          "mean": 2.3333333333333335,
+          "median": 2,
+          "min": 2,
+          "max": 3,
+          "range": 1,
+          "sd": 0.5163977794943222,
+          "se": 0.21081851067789195,
+          "mad": 0,
+          "iqr": 0.75
+        },
+        "modelCalls": {
+          "n": 6,
+          "missing": 0,
+          "mean": 2.3333333333333335,
+          "median": 2,
+          "min": 2,
+          "max": 3,
+          "range": 1,
+          "sd": 0.5163977794943222,
+          "se": 0.21081851067789195,
+          "mad": 0,
+          "iqr": 0.75
+        },
+        "toolCalls": {
+          "n": 6,
+          "missing": 0,
+          "mean": 1,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "range": 0,
+          "sd": 0,
+          "se": 0,
+          "mad": 0,
+          "iqr": 0
+        },
+        "toolErrors": {
+          "n": 6,
+          "missing": 0,
+          "mean": 0,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "range": 0,
+          "sd": 0,
+          "se": 0,
+          "mad": 0,
+          "iqr": 0
+        },
+        "durationMs": {
+          "n": 6,
+          "missing": 0,
+          "mean": 1291.6666666666667,
+          "median": 1275,
+          "min": 1100,
+          "max": 1500,
+          "range": 400,
+          "sd": 142.88690166235207,
+          "se": 58.33333333333334,
+          "mad": 148.26,
+          "iqr": 162.5
+        },
+        "usage.inputTokens": {
+          "n": 6,
+          "missing": 0,
+          "mean": 821.6666666666666,
+          "median": 810,
+          "min": 780,
+          "max": 880,
+          "range": 100,
+          "sd": 37.10345895825168,
+          "se": 15.147423690002354,
+          "mad": 29.651999999999997,
+          "iqr": 42.5
+        },
+        "usage.cacheReadTokens": {
+          "n": 0,
+          "missing": 6,
+          "mean": null,
+          "median": null,
+          "min": null,
+          "max": null,
+          "range": null,
+          "sd": null,
+          "se": null,
+          "mad": null,
+          "iqr": null
+        },
+        "usage.cacheWriteTokens": {
+          "n": 0,
+          "missing": 6,
+          "mean": null,
+          "median": null,
+          "min": null,
+          "max": null,
+          "range": null,
+          "sd": null,
+          "se": null,
+          "mad": null,
+          "iqr": null
+        },
+        "usage.outputTokens": {
+          "n": 6,
+          "missing": 0,
+          "mean": 123.33333333333333,
+          "median": 122.5,
+          "min": 110,
+          "max": 140,
+          "range": 30,
+          "sd": 10.801234497346433,
+          "se": 4.409585518440984,
+          "mad": 11.119499999999999,
+          "iqr": 12.5
+        },
+        "usage.reasoningTokens": {
+          "n": 6,
+          "missing": 0,
+          "mean": 21.333333333333332,
+          "median": 20,
+          "min": 15,
+          "max": 30,
+          "range": 15,
+          "sd": 5.354126134736337,
+          "se": 2.1858128414340006,
+          "mad": 5.1891,
+          "iqr": 5.25
+        }
+      },
+      "perTask": [
+        {
+          "taskId": "task-alpha",
+          "repeatCount": 3,
+          "binary": {
+            "total": 3,
+            "pass": 3,
+            "fail": 0,
+            "inconclusive": 0,
+            "error": 0,
+            "skipped": 0,
+            "decisive": 3,
+            "passRate": 1,
+            "strictPassRate": 1,
+            "passAll": true,
+            "flaky": false,
+            "wilson95": {
+              "low": 0.43850296824495455,
+              "high": 1
+            }
+          },
+          "taskOutcome": "pass",
+          "scores": {
+            "verdict.score": {
+              "n": 3,
+              "missing": 0,
+              "mean": 1,
+              "median": 1,
+              "min": 1,
+              "max": 1,
+              "range": 0,
+              "sd": 0,
+              "se": 0,
+              "mad": 0,
+              "iqr": 0
+            },
+            "evaluator:tests.score": {
+              "n": 3,
+              "missing": 0,
+              "mean": 1,
+              "median": 1,
+              "min": 1,
+              "max": 1,
+              "range": 0,
+              "sd": 0,
+              "se": 0,
+              "mad": 0,
+              "iqr": 0
+            }
+          },
+          "resources": {
+            "steps": {
+              "n": 3,
+              "missing": 0,
+              "mean": 2.3333333333333335,
+              "median": 2,
+              "min": 2,
+              "max": 3,
+              "range": 1,
+              "sd": 0.5773502691896258,
+              "se": 0.33333333333333337,
+              "mad": 0,
+              "iqr": 0.5
+            },
+            "modelCalls": {
+              "n": 3,
+              "missing": 0,
+              "mean": 2.3333333333333335,
+              "median": 2,
+              "min": 2,
+              "max": 3,
+              "range": 1,
+              "sd": 0.5773502691896258,
+              "se": 0.33333333333333337,
+              "mad": 0,
+              "iqr": 0.5
+            },
+            "toolCalls": {
+              "n": 3,
+              "missing": 0,
+              "mean": 1,
+              "median": 1,
+              "min": 1,
+              "max": 1,
+              "range": 0,
+              "sd": 0,
+              "se": 0,
+              "mad": 0,
+              "iqr": 0
+            },
+            "toolErrors": {
+              "n": 3,
+              "missing": 0,
+              "mean": 0,
+              "median": 0,
+              "min": 0,
+              "max": 0,
+              "range": 0,
+              "sd": 0,
+              "se": 0,
+              "mad": 0,
+              "iqr": 0
+            },
+            "durationMs": {
+              "n": 3,
+              "missing": 0,
+              "mean": 1333.3333333333333,
+              "median": 1300,
+              "min": 1200,
+              "max": 1500,
+              "range": 300,
+              "sd": 152.75252316519467,
+              "se": 88.1917103688197,
+              "mad": 148.26,
+              "iqr": 150
+            },
+            "usage.inputTokens": {
+              "n": 3,
+              "missing": 0,
+              "mean": 843.3333333333334,
+              "median": 850,
+              "min": 800,
+              "max": 880,
+              "range": 80,
+              "sd": 40.414518843273804,
+              "se": 23.333333333333336,
+              "mad": 44.477999999999994,
+              "iqr": 40
+            },
+            "usage.cacheReadTokens": {
+              "n": 0,
+              "missing": 3,
+              "mean": null,
+              "median": null,
+              "min": null,
+              "max": null,
+              "range": null,
+              "sd": null,
+              "se": null,
+              "mad": null,
+              "iqr": null
+            },
+            "usage.cacheWriteTokens": {
+              "n": 0,
+              "missing": 3,
+              "mean": null,
+              "median": null,
+              "min": null,
+              "max": null,
+              "range": null,
+              "sd": null,
+              "se": null,
+              "mad": null,
+              "iqr": null
+            },
+            "usage.outputTokens": {
+              "n": 3,
+              "missing": 0,
+              "mean": 130,
+              "median": 130,
+              "min": 120,
+              "max": 140,
+              "range": 20,
+              "sd": 10,
+              "se": 5.773502691896258,
+              "mad": 14.825999999999999,
+              "iqr": 10
+            },
+            "usage.reasoningTokens": {
+              "n": 3,
+              "missing": 0,
+              "mean": 25,
+              "median": 25,
+              "min": 20,
+              "max": 30,
+              "range": 10,
+              "sd": 5,
+              "se": 2.886751345948129,
+              "mad": 7.412999999999999,
+              "iqr": 5
+            }
+          }
+        },
+        {
+          "taskId": "task-beta",
+          "repeatCount": 3,
+          "binary": {
+            "total": 3,
+            "pass": 3,
+            "fail": 0,
+            "inconclusive": 0,
+            "error": 0,
+            "skipped": 0,
+            "decisive": 3,
+            "passRate": 1,
+            "strictPassRate": 1,
+            "passAll": true,
+            "flaky": false,
+            "wilson95": {
+              "low": 0.43850296824495455,
+              "high": 1
+            }
+          },
+          "taskOutcome": "pass",
+          "scores": {
+            "verdict.score": {
+              "n": 3,
+              "missing": 0,
+              "mean": 1,
+              "median": 1,
+              "min": 1,
+              "max": 1,
+              "range": 0,
+              "sd": 0,
+              "se": 0,
+              "mad": 0,
+              "iqr": 0
+            },
+            "evaluator:tests.score": {
+              "n": 3,
+              "missing": 0,
+              "mean": 1,
+              "median": 1,
+              "min": 1,
+              "max": 1,
+              "range": 0,
+              "sd": 0,
+              "se": 0,
+              "mad": 0,
+              "iqr": 0
+            }
+          },
+          "resources": {
+            "steps": {
+              "n": 3,
+              "missing": 0,
+              "mean": 2.3333333333333335,
+              "median": 2,
+              "min": 2,
+              "max": 3,
+              "range": 1,
+              "sd": 0.5773502691896258,
+              "se": 0.33333333333333337,
+              "mad": 0,
+              "iqr": 0.5
+            },
+            "modelCalls": {
+              "n": 3,
+              "missing": 0,
+              "mean": 2.3333333333333335,
+              "median": 2,
+              "min": 2,
+              "max": 3,
+              "range": 1,
+              "sd": 0.5773502691896258,
+              "se": 0.33333333333333337,
+              "mad": 0,
+              "iqr": 0.5
+            },
+            "toolCalls": {
+              "n": 3,
+              "missing": 0,
+              "mean": 1,
+              "median": 1,
+              "min": 1,
+              "max": 1,
+              "range": 0,
+              "sd": 0,
+              "se": 0,
+              "mad": 0,
+              "iqr": 0
+            },
+            "toolErrors": {
+              "n": 3,
+              "missing": 0,
+              "mean": 0,
+              "median": 0,
+              "min": 0,
+              "max": 0,
+              "range": 0,
+              "sd": 0,
+              "se": 0,
+              "mad": 0,
+              "iqr": 0
+            },
+            "durationMs": {
+              "n": 3,
+              "missing": 0,
+              "mean": 1250,
+              "median": 1250,
+              "min": 1100,
+              "max": 1400,
+              "range": 300,
+              "sd": 150,
+              "se": 86.60254037844388,
+              "mad": 222.39,
+              "iqr": 150
+            },
+            "usage.inputTokens": {
+              "n": 3,
+              "missing": 0,
+              "mean": 800,
+              "median": 800,
+              "min": 780,
+              "max": 820,
+              "range": 40,
+              "sd": 20,
+              "se": 11.547005383792516,
+              "mad": 29.651999999999997,
+              "iqr": 20
+            },
+            "usage.cacheReadTokens": {
+              "n": 0,
+              "missing": 3,
+              "mean": null,
+              "median": null,
+              "min": null,
+              "max": null,
+              "range": null,
+              "sd": null,
+              "se": null,
+              "mad": null,
+              "iqr": null
+            },
+            "usage.cacheWriteTokens": {
+              "n": 0,
+              "missing": 3,
+              "mean": null,
+              "median": null,
+              "min": null,
+              "max": null,
+              "range": null,
+              "sd": null,
+              "se": null,
+              "mad": null,
+              "iqr": null
+            },
+            "usage.outputTokens": {
+              "n": 3,
+              "missing": 0,
+              "mean": 116.66666666666667,
+              "median": 115,
+              "min": 110,
+              "max": 125,
+              "range": 15,
+              "sd": 7.637626158259734,
+              "se": 4.409585518440985,
+              "mad": 7.412999999999999,
+              "iqr": 7.5
+            },
+            "usage.reasoningTokens": {
+              "n": 3,
+              "missing": 0,
+              "mean": 17.666666666666668,
+              "median": 18,
+              "min": 15,
+              "max": 20,
+              "range": 5,
+              "sd": 2.5166114784235836,
+              "se": 1.452966314513558,
+              "mad": 2.9652,
+              "iqr": 2.5
+            }
+          }
+        }
+      ]
+    }
+  },
+  "comparisons": [
+    {
+      "name": "concise",
+      "verdict": {
+        "status": "pass",
+        "score": null,
+        "explain": "All 2 required gates passed."
+      },
+      "mcnemar": {
+        "pairedTasks": 2,
+        "excludedTasks": 0,
+        "bothPass": 0,
+        "bothFail": 0,
+        "b": 2,
+        "c": 0,
+        "discordant": 2,
+        "pValue": 0.25,
+        "alpha": 0.05,
+        "minDiscordantForAlpha": 5,
+        "underpowered": true,
+        "significant": false,
+        "status": "inconclusive"
+      },
+      "gates": [
+        {
+          "id": "mcnemar",
+          "type": "mcnemar",
+          "required": false,
+          "verdict": {
+            "status": "inconclusive",
+            "score": null,
+            "explain": "One-sided McNemar underpowered (b=2, c=0, discordant=2 < 5 needed for alpha=0.05, p=0.2500)."
+          },
+          "evidence": {
+            "pairedTasks": 2,
+            "excludedTasks": 0,
+            "bothPass": 0,
+            "bothFail": 0,
+            "b": 2,
+            "c": 0,
+            "discordant": 2,
+            "pValue": 0.25,
+            "alpha": 0.05,
+            "minDiscordantForAlpha": 5,
+            "underpowered": true,
+            "significant": false,
+            "status": "inconclusive"
+          }
+        },
+        {
+          "id": "latency-check",
+          "type": "noise_gate",
+          "required": true,
+          "verdict": {
+            "status": "pass",
+            "score": 1,
+            "explain": "resources.durationMs improved by 858.3 >= threshold 593 (noise=296.5, mad×2)."
+          },
+          "evidence": {
+            "metric": "resources.durationMs",
+            "direction": "lower",
+            "estimator": "mad",
+            "baselineMean": 2150,
+            "treatmentMean": 1291.6666666666667,
+            "rawDelta": -858.3333333333333,
+            "improvement": 858.3333333333333,
+            "noise": 296.52,
+            "multiplier": 2,
+            "minDelta": 0,
+            "threshold": 593.04,
+            "snr": 2.8946895094203877,
+            "baselineN": 6,
+            "treatmentN": 6,
+            "minRepeats": 3
+          }
+        },
+        {
+          "id": "rel-check",
+          "type": "reliability_gate",
+          "required": true,
+          "verdict": {
+            "status": "pass",
+            "score": 1,
+            "explain": "Reliability satisfied (6/6 passed, wilson95.low=0.610)."
+          },
+          "evidence": {
+            "total": 6,
+            "pass": 6,
+            "fail": 0,
+            "decisive": 6,
+            "passRate": 1,
+            "wilson95": {
+              "low": 0.6096657120978346,
+              "high": 1
+            },
+            "flaky": false
+          }
+        }
+      ]
+    }
+  ],
+  "provenance": {
+    "configHash": null,
+    "configPath": null,
+    "durationMs": 3
+  }
+}

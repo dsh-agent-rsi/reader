@@ -45,6 +45,7 @@ function normalizeEvaluatorRow(row) {
     type: safe.type ?? 'unknown',
     scope: safe.scope ?? null,
     required: Boolean(safe.required),
+    winner: typeof safe.winner === 'string' ? safe.winner : null,
     durationMs: Number.isFinite(safe.durationMs) ? safe.durationMs : null,
     verdict: normalizeVerdict(safe.verdict),
     evidence: safe.evidence && typeof safe.evidence === 'object' ? safe.evidence : null
@@ -208,6 +209,65 @@ function normalizeEvalCompare(raw) {
   }
 }
 
+function normalizeEvalAggregate(raw) {
+  const verdict = normalizeVerdict(raw.verdict)
+  const rawGroups = raw.groups && typeof raw.groups === 'object' && !Array.isArray(raw.groups)
+    ? raw.groups
+    : {}
+  const groups = Object.entries(rawGroups).map(([key, g]) => {
+    const safe = g && typeof g === 'object' ? g : {}
+    return {
+      name: typeof safe.name === 'string' ? safe.name : key,
+      taskCount: Number.isFinite(safe.taskCount) ? safe.taskCount : 0,
+      repeatCount: Number.isFinite(safe.repeatCount) ? safe.repeatCount : 0,
+      binary: safe.binary && typeof safe.binary === 'object' ? safe.binary : {},
+      taskBinary: safe.taskBinary && typeof safe.taskBinary === 'object' ? safe.taskBinary : {},
+      scores: safe.scores && typeof safe.scores === 'object' ? safe.scores : {},
+      resources: safe.resources && typeof safe.resources === 'object' ? safe.resources : {},
+      perTask: Array.isArray(safe.perTask) ? safe.perTask : []
+    }
+  })
+  const comparisons = Array.isArray(raw.comparisons)
+    ? raw.comparisons.map(cmp => {
+      const m = cmp?.mcnemar && typeof cmp.mcnemar === 'object' ? cmp.mcnemar : null
+      return {
+        name: cmp?.name ?? '(unknown)',
+        verdict: normalizeVerdict(cmp?.verdict),
+        mcnemar: m
+          ? {
+            ...m,
+            tone: verdictToTone(m.status)
+          }
+          : null,
+        gates: Array.isArray(cmp?.gates) ? cmp.gates.map(normalizeEvaluatorRow) : []
+      }
+    })
+    : []
+
+  return {
+    producer: 'eval',
+    schemaVersion: 1,
+    kind: 'eval-aggregate',
+    status: verdict.status,
+    statusTone: verdict.tone,
+    sessionId: raw.baseline ?? null,
+    engineVersion: null,
+    startedAt: null,
+    finishedAt: null,
+    notRestored: [],
+    data: {
+      baseline: raw.baseline ?? groups[0]?.name ?? 'baseline',
+      taskCount: Number.isFinite(raw.taskCount) ? raw.taskCount : 0,
+      taskPassRule: raw.taskPassRule ?? 'all',
+      verdict,
+      groups,
+      comparisons,
+      provenance: raw.provenance ?? null
+    },
+    raw
+  }
+}
+
 function normalizeEvalError(raw) {
   return {
     producer: 'eval',
@@ -249,6 +309,12 @@ export const evalV1Adapter = {
         return isVerdict(doc.verdict) && Array.isArray(doc.evaluators)
       case 'compare':
         return isVerdict(doc.verdict) && Array.isArray(doc.arms) && Array.isArray(doc.comparisons)
+      case 'aggregate':
+        return isVerdict(doc.verdict) &&
+          Boolean(doc.groups) &&
+          typeof doc.groups === 'object' &&
+          !Array.isArray(doc.groups) &&
+          Array.isArray(doc.comparisons)
       default:
         return false
     }
@@ -259,6 +325,7 @@ export const evalV1Adapter = {
       case 'validate': return normalizeValidate(doc)
       case 'evaluate': return normalizeEvaluate(doc)
       case 'compare': return normalizeEvalCompare(doc)
+      case 'aggregate': return normalizeEvalAggregate(doc)
       default:
         throw new Error(`Unsupported eval v1 action: ${String(doc.action)}`)
     }

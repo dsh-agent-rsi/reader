@@ -1164,10 +1164,23 @@ function renderEvalVerdictBanner(verdict) {
   return `<div class="${cls}"${style}><strong>Verdict:</strong> ${renderBadge(verdict.status, verdict.tone)} &nbsp; <strong>Score:</strong> ${scoreHtml}${explainHtml}</div>`
 }
 
+function winnerTone(winner) {
+  switch (winner) {
+    case 'treatment': return 'ok'
+    case 'baseline': return 'info'
+    case 'tie': return 'warn'
+    default: return 'neutral'
+  }
+}
+
 function renderEvalEvaluatorsTable(evaluators) {
   if (!evaluators.length) return '<p class="muted">No evaluators.</p>'
+  const hasWinner = evaluators.some(ev => ev.winner !== null && ev.winner !== undefined)
   const rows = evaluators.map(ev => {
     const scoreHtml = ev.verdict.score === null ? '<span class="na">N/A</span>' : escapeHtml(ev.verdict.score)
+    const winnerCell = hasWinner
+      ? `<td>${ev.winner ? renderBadge(ev.winner, winnerTone(ev.winner)) : '<span class="muted">—</span>'}</td>`
+      : ''
     let evBlock = ''
     if (ev.evidence && Object.keys(ev.evidence).length) {
       const parts = []
@@ -1186,13 +1199,15 @@ function renderEvalEvaluatorsTable(evaluators) {
       `<td>${renderBadge(ev.type, 'info')}</td>`,
       `<td>${ev.required ? renderBadge('required', 'warn') : '<span class="muted">advisory</span>'}</td>`,
       `<td>${renderBadge(ev.verdict.status, ev.verdict.tone)}</td>`,
+      winnerCell,
       `<td class="num">${scoreHtml}</td>`,
       `<td class="num">${escapeHtml(formatMs(ev.durationMs))}</td>`,
       `<td>${escapeHtml(ev.verdict.explain)}${evBlock}</td>`,
       '</tr>'
     ].join('')
   }).join('')
-  return `<div class="table-wrap"><table><thead><tr><th>Evaluator</th><th>Type</th><th>Gate</th><th>Status</th><th class="num">Score</th><th class="num">Duration</th><th>Explain &amp; Evidence</th></tr></thead><tbody>${rows}</tbody></table></div>`
+  const winnerHead = hasWinner ? '<th>Winner</th>' : ''
+  return `<div class="table-wrap"><table><thead><tr><th>Evaluator</th><th>Type</th><th>Gate</th><th>Status</th>${winnerHead}<th class="num">Score</th><th class="num">Duration</th><th>Explain &amp; Evidence</th></tr></thead><tbody>${rows}</tbody></table></div>`
 }
 
 function renderEvalValidateHtml(artifact) {
@@ -1336,6 +1351,148 @@ function renderEvalCompareHtml(artifact) {
   return sections.join('\n')
 }
 
+function formatRate(val) {
+  return Number.isFinite(val) ? `${(val * 100).toFixed(1)}%` : null
+}
+
+function formatWilson(w) {
+  if (!w || !Number.isFinite(w.low) || !Number.isFinite(w.high)) return null
+  return `[${(w.low * 100).toFixed(1)}%, ${(w.high * 100).toFixed(1)}%]`
+}
+
+function formatStat(val) {
+  if (!Number.isFinite(val)) return null
+  if (Math.abs(val) >= 100 || Number.isInteger(val)) return String(Math.round(val * 100) / 100)
+  return val.toFixed(3).replace(/\.?0+$/, '')
+}
+
+function formatPValue(p) {
+  if (!Number.isFinite(p)) return null
+  return p < 0.0001 ? p.toExponential(2) : p.toFixed(4)
+}
+
+function renderNumericSummaryTable(label, seriesObj) {
+  const entries = seriesObj && typeof seriesObj === 'object' ? Object.entries(seriesObj) : []
+  if (!entries.length) return ''
+  const statCell = val => {
+    const s = formatStat(val)
+    return s === null ? '<td class="num"><span class="na">N/A</span></td>' : `<td class="num">${escapeHtml(s)}</td>`
+  }
+  const rows = entries.map(([metric, s]) => {
+    const st = s && typeof s === 'object' ? s : {}
+    return [
+      '<tr>',
+      `<td class="mono">${escapeHtml(metric)}</td>`,
+      `<td class="num">${escapeHtml(st.n ?? 0)}</td>`,
+      `<td class="num">${escapeHtml(st.missing ?? 0)}</td>`,
+      statCell(st.mean),
+      statCell(st.median),
+      statCell(st.min),
+      statCell(st.max),
+      statCell(st.sd),
+      statCell(st.se),
+      statCell(st.mad),
+      statCell(st.iqr),
+      '</tr>'
+    ].join('')
+  }).join('')
+  return `<div class="muted" style="margin:8px 0 4px">${escapeHtml(label)}</div>` +
+    `<div class="table-wrap"><table><thead><tr><th>Metric</th><th class="num">n</th><th class="num">Missing</th><th class="num">Mean</th><th class="num">Median</th><th class="num">Min</th><th class="num">Max</th><th class="num">SD</th><th class="num">SE</th><th class="num">MAD</th><th class="num">IQR</th></tr></thead><tbody>${rows}</tbody></table></div>`
+}
+
+function renderEvalAggregateHtml(artifact) {
+  const d = artifact.data
+  const sections = [
+    renderEvalVerdictBanner(d.verdict),
+    '<section class="card"><div class="card-header"><span>Aggregate Metadata</span></div><div class="card-body">',
+    renderKvGrid([
+      ['Baseline', d.baseline],
+      ['Task Count', d.taskCount],
+      ['Task Pass Rule', d.taskPassRule],
+      ['Duration', formatMs(d.provenance?.durationMs)],
+      ['Config Hash', d.provenance?.configHash],
+      ['Config Path', d.provenance?.configPath]
+    ]),
+    '</div></section>'
+  ]
+
+  const fmtOpt = s => s === null ? '<span class="na">N/A</span>' : escapeHtml(s)
+  const groupRows = d.groups.map(g => {
+    const isBase = g.name === d.baseline
+    const b = g.binary ?? {}
+    const tb = g.taskBinary ?? {}
+    const flakyBadge = b.flaky ? renderBadge('flaky', 'warn') : renderBadge('stable', 'ok')
+    return [
+      '<tr>',
+      `<td><strong>${escapeHtml(g.name)}</strong>${isBase ? ` ${renderBadge('baseline', 'info')}` : ''}</td>`,
+      `<td class="num">${escapeHtml(g.taskCount)}</td>`,
+      `<td class="num">${escapeHtml(g.repeatCount)}</td>`,
+      `<td class="num">${escapeHtml(`${b.pass ?? 0}/${b.total ?? 0}`)}</td>`,
+      `<td class="num">${fmtOpt(formatRate(b.passRate))}</td>`,
+      `<td class="num">${fmtOpt(formatRate(b.strictPassRate))}</td>`,
+      `<td class="mono">${fmtOpt(formatWilson(b.wilson95))}</td>`,
+      `<td>${flakyBadge}</td>`,
+      `<td class="num">${escapeHtml(`${tb.pass ?? 0}/${tb.total ?? 0}`)}</td>`,
+      '</tr>'
+    ].join('')
+  }).join('')
+  sections.push(
+    '<section class="card"><div class="card-header"><span>Group Reliability</span></div>',
+    `<div class="table-wrap"><table><thead><tr><th>Group</th><th class="num">Tasks</th><th class="num">Runs</th><th class="num">Pass/Total</th><th class="num">Pass Rate</th><th class="num">Strict Rate</th><th>Wilson 95% CI</th><th>Flaky</th><th class="num">Task Pass/Total</th></tr></thead><tbody>${groupRows}</tbody></table></div></section>`
+  )
+
+  if (d.comparisons.length) {
+    const cmpRows = d.comparisons.map(cmp => {
+      const m = cmp.mcnemar
+      const mStatus = m ? renderBadge(m.status, m.tone) : '<span class="muted">—</span>'
+      const mCounts = m ? escapeHtml(`b=${m.b ?? 0}, c=${m.c ?? 0} (d=${m.discordant ?? 0})`) : '<span class="muted">—</span>'
+      const mP = m ? fmtOpt(formatPValue(m.pValue)) : '<span class="muted">—</span>'
+      const mPower = m
+        ? (m.underpowered ? renderBadge('underpowered', 'warn') : (m.significant ? renderBadge('significant', 'ok') : '<span class="muted">not sig</span>'))
+        : '<span class="muted">—</span>'
+      return [
+        '<tr>',
+        `<td><strong>${escapeHtml(cmp.name)}</strong></td>`,
+        `<td>${renderBadge(cmp.verdict.status, cmp.verdict.tone)}</td>`,
+        `<td>${mStatus}</td>`,
+        `<td class="mono">${mCounts}</td>`,
+        `<td class="mono">${mP}</td>`,
+        `<td>${mPower}</td>`,
+        `<td>${escapeHtml(cmp.verdict.explain)}</td>`,
+        '</tr>'
+      ].join('')
+    }).join('')
+    sections.push(
+      '<section class="card"><div class="card-header"><span>Treatment Comparisons (Task-level Exact One-sided McNemar)</span></div>',
+      `<div class="table-wrap"><table><thead><tr><th>Treatment</th><th>Verdict</th><th>McNemar</th><th>Discordant</th><th class="num">p-value</th><th>Power</th><th>Explain</th></tr></thead><tbody>${cmpRows}</tbody></table></div></section>`
+    )
+
+    for (const cmp of d.comparisons) {
+      if (cmp.gates.length) {
+        sections.push(
+          `<details class="card raw-drawer" open><summary>Aggregate Gates: ${escapeHtml(cmp.name)} (${escapeHtml(cmp.gates.length)})</summary>`,
+          renderEvalEvaluatorsTable(cmp.gates),
+          '</details>'
+        )
+      }
+    }
+  }
+
+  for (const g of d.groups) {
+    const scoreTable = renderNumericSummaryTable('Scores', g.scores)
+    const resourceTable = renderNumericSummaryTable('Resources', g.resources)
+    if (scoreTable || resourceTable) {
+      sections.push(
+        `<details class="card raw-drawer"><summary>Dispersion Stats: ${escapeHtml(g.name)}</summary>`,
+        `<div class="card-body">${scoreTable}${resourceTable}</div>`,
+        '</details>'
+      )
+    }
+  }
+
+  return sections.join('\n')
+}
+
 function renderErrorHtml(artifact) {
   const label = artifact.producer === 'eval' ? 'Eval Error' : 'Replay Error'
   return `<div class="banner error"><strong>${escapeHtml(label)}</strong><pre class="pre-box" style="margin-top:8px">${escapeHtml(artifact.data.message)}</pre></div>`
@@ -1365,6 +1522,7 @@ export function renderHtml(artifact, { title } = {}) {
     case 'eval-validate': body = renderEvalValidateHtml(artifact); break
     case 'eval-evaluate': body = renderEvalEvaluateHtml(artifact); break
     case 'eval-compare': body = renderEvalCompareHtml(artifact); break
+    case 'eval-aggregate': body = renderEvalAggregateHtml(artifact); break
     case 'error': body = renderErrorHtml(artifact); break
     default:
       throw new Error(`Unsupported artifact kind: ${String(artifact.kind)}`)

@@ -304,3 +304,32 @@ test('regression: compare with missing/unknown arm status never defaults to comp
   assert.equal(artifact.status, 'unknown')
   assert.equal(artifact.statusTone, 'neutral')
 })
+
+test('regression: detects eval-aggregate and preserves pairwise winner field', () => {
+  const agg = detectArtifact(parseArtifactJson(loadFixture('eval-aggregate.eval.json')))
+  assert.equal(agg.producer, 'eval')
+  assert.equal(agg.kind, 'eval-aggregate')
+  assert.equal(agg.status, 'pass')
+  assert.equal(agg.statusTone, 'ok')
+  assert.equal(agg.data.baseline, 'baseline')
+  assert.equal(agg.data.taskCount, 2)
+  assert.equal(agg.data.groups.length, 2)
+  assert.equal(agg.data.comparisons.length, 1)
+  assert.equal(agg.data.comparisons[0].gates.length, 3)
+
+  const cmp = JSON.parse(loadFixture('eval-compare.eval.json'))
+  cmp.comparisons[0].pairwise[0].winner = 'treatment'
+  const parsedCmp = detectArtifact(cmp)
+  assert.equal(parsedCmp.data.comparisons[0].pairwise[0].winner, 'treatment')
+
+  for (const badAgg of [
+    { schemaVersion: 1, producer: 'dsh-agent-rsi/eval', action: 'aggregate', verdict: { status: 'pass' }, groups: [], comparisons: [] },
+    { schemaVersion: 1, producer: 'dsh-agent-rsi/replay', action: 'aggregate', verdict: { status: 'pass' }, groups: {}, comparisons: [] },
+    { schemaVersion: 1, action: 'aggregate', groups: {}, comparisons: [] }
+  ]) {
+    assert.throws(
+      () => detectArtifact(badAgg),
+      err => err instanceof ReaderError && err.code === 'UNSUPPORTED_ARTIFACT'
+    )
+  }
+})

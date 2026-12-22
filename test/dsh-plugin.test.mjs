@@ -5,14 +5,17 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
 import { apply } from '../src/index.mjs'
+import { resolveRel } from '../scripts/build-dsh-client.mjs'
 
 const rootDir = fileURLToPath(new URL('..', import.meta.url))
 
 function createMockReact() {
   const states = []
+  const effectDeps = []
   let idx = 0
+  let eIdx = 0
   return {
-    reset() { idx = 0 },
+    reset() { idx = 0; eIdx = 0 },
     states,
     createElement(type, props, ...children) {
       return { type, props: props || {}, children: children.flat() }
@@ -28,8 +31,14 @@ function createMockReact() {
       }
       return [states[i], setState]
     },
-    useEffect(fn) {
-      fn()
+    useEffect(fn, deps) {
+      const i = eIdx++
+      const prev = effectDeps[i]
+      const changed = !deps || !prev || deps.length !== prev.length || deps.some((d, k) => !Object.is(d, prev[k]))
+      if (changed) {
+        effectDeps[i] = deps
+        fn()
+      }
     }
   }
 }
@@ -47,6 +56,7 @@ function loadClientBundle(React) {
     TextDecoder,
     AbortController,
     Uint8Array,
+    atob,
     Error,
     console
   }
@@ -212,4 +222,143 @@ test('DSH client bundle registers sidebarRightTabs (dedicated suffixes only), gu
   assert.equal(tabs.length, 0)
   assert.equal(slots.length, 0)
   assert.equal(locales.size, 0)
+})
+
+async function renderResourceWithMockReadBytes(readBytesImpl, contentId = 'dsh-resource://file/session/s1/report.eval.json') {
+  const React = createMockReact()
+  const { plugin } = loadClientBundle(React)
+  const slots = []
+  const ctx = {
+    effect(fn) { fn() },
+    locale: {
+      register() { return () => {} },
+      bind() { return key => key }
+    },
+    sidebarRightTabs: { register() { return () => {} } },
+    slots: {
+      inject(_name, fn) { return fn() },
+      register(meta, component) { slots.push({ meta, component }); return () => {} }
+    },
+    remote: { workspaceFiles: { readBytes: readBytesImpl } }
+  }
+  plugin.apply(ctx)
+  const bodySlot = slots.find(s => s.meta.name === 'sidebar.right.pane.tab')
+  const injected = bodySlot.meta.inject()
+  const useTabInfo = () => ({
+    tab: {
+      contentId,
+      signal: new AbortController().signal,
+      actions: { bindCommands: () => () => {} }
+    }
+  })
+  React.reset()
+  const outer = bodySlot.component({ useTabInfo, ...injected, t: key => key })
+  outer.type(outer.props)
+  await new Promise(resolve => setImmediate(resolve))
+  await new Promise(resolve => setImmediate(resolve))
+  React.reset()
+  return outer.type(outer.props)
+}
+
+test('regression: resolveRel emits POSIX module ids across relative, nested, and backslash paths', () => {
+  assert.equal(resolveRel('index.mjs', './detect.mjs'), 'detect.mjs')
+  assert.equal(resolveRel('adapters/eval-v1.mjs', '../view.mjs'), 'view.mjs')
+  assert.equal(resolveRel('detect.mjs', './adapters/replay-v1.mjs'), 'adapters/replay-v1.mjs')
+  assert.equal(resolveRel('dsh\\client-entry.js', '..\\src\\index.mjs'), 'src/index.mjs')
+  assert.equal(resolveRel('index.mjs', '/detect.mjs'), 'detect.mjs')
+})
+
+test('regression: DSH readBytes decodes Base64 strings and stitches multi-chunk UTF-8 boundaries', async () => {
+  const aggObj = JSON.parse(readFileSync(join(rootDir, 'fixtures', 'eval-aggregate.eval.json'), 'utf8'))
+  aggObj.verdict.explain = '中文边界测试 ✅ passed'
+  const fullBuf = Buffer.from(JSON.stringify(aggObj), 'utf8')
+  const markerByte = fullBuf.indexOf(Buffer.from('中', 'utf8'))
+  assert.ok(markerByte > 0)
+  // Split right inside the 3-byte UTF-8 sequence for '中'
+  const splitAt = markerByte + 1
+  const chunk0 = fullBuf.subarray(0, splitAt)
+  const chunk1 = fullBuf.subarray(splitAt)
+
+  const calls = []
+  const tree = await renderResourceWithMockReadBytes(async (sessionId, path, opts) => {
+    calls.push({ sessionId, path, opts })
+    const offset = opts?.range?.offset ?? 0
+    if (offset === 0) {
+      return {
+        ok: true,
+        value: {
+          absolutePath: '/ws/report.eval.json',
+          version: '1',
+          bytes: fullBuf.length,
+          offset: 0,
+          data: chunk0.toString('base64'),
+          eof: false
+        }
+      }
+    }
+    assert.equal(offset, splitAt)
+    return {
+      ok: true,
+      value: {
+        absolutePath: '/ws/report.eval.json',
+        version: '1',
+        bytes: fullBuf.length,
+        offset: splitAt,
+        data: chunk1.toString('base64'),
+        eof: true
+      }
+    }
+  })
+
+  assert.equal(calls.length, 2)
+  assert.deepEqual(calls[0].opts.range.offset, 0)
+  assert.deepEqual(calls[0].opts.range.length, 2 * 1024 * 1024)
+  assert.deepEqual(calls[1].opts.range.offset, splitAt)
+  assert.deepEqual(calls[1].opts.range.length, 2 * 1024 * 1024)
+  const frameEl = tree.children[1]
+  const iframe = frameEl.type(frameEl.props)
+  assert.equal(iframe.props.sandbox, 'allow-scripts')
+  assert.ok(iframe.props.srcDoc.includes('中文边界测试 ✅ passed'))
+  assert.ok(iframe.props.srcDoc.includes('Group Reliability'))
+})
+
+test('regression: DSH readBytes retries once when page 0 fails with workspace-file/too-large and smaller limit', async () => {
+  const fixtureBuf = readFileSync(join(rootDir, 'fixtures', 'eval-evaluate.eval.json'))
+  const calls = []
+  const tree = await renderResourceWithMockReadBytes(async (_sid, _path, opts) => {
+    calls.push(opts)
+    if (calls.length === 1) {
+      return { ok: false, error: { code: 'workspace-file/too-large', message: 'too large', details: { limit: 1024 } } }
+    }
+    const offset = opts?.range?.offset ?? 0
+    const len = opts?.range?.length ?? fixtureBuf.length
+    const slice = fixtureBuf.subarray(offset, offset + len)
+    return {
+      ok: true,
+      value: {
+        offset,
+        bytes: fixtureBuf.length,
+        data: slice.toString('base64'),
+        eof: offset + slice.length >= fixtureBuf.length
+      }
+    }
+  })
+
+  assert.equal(calls[0].range.length, 2 * 1024 * 1024)
+  assert.equal(calls[1].range.length, 1024)
+  const frameEl = tree.children[1]
+  const iframe = frameEl.type(frameEl.props)
+  assert.ok(iframe.props.srcDoc.includes('unit-tests'))
+})
+
+test('regression: DSH readBytes rejects invalid Base64 strings with an alert instead of parsing raw JSON', async () => {
+  const rawJson = readFileSync(join(rootDir, 'fixtures', 'eval-evaluate.eval.json'), 'utf8')
+  const tree = await renderResourceWithMockReadBytes(async () => ({
+    ok: true,
+    value: { offset: 0, bytes: rawJson.length, data: rawJson, eof: true }
+  }))
+
+  const body = tree.children[1]
+  assert.equal(body.props.role, 'alert')
+  assert.match(String(body.children.join(' ')), /Invalid base64 payload/)
 })

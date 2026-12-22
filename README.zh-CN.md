@@ -62,7 +62,8 @@ dsh-reader fixtures/inspect.replay.json --title "会话排查记录" --out trace
 
 | `action` | 视图 |
 | --- | --- |
-| `compare` | 顶层判定横幅、溯源信息、各臂判定表、候选对比矩阵（`single` / `pairwise` / `admission` / `gateChange` / `pareto`）、`resourceDeltas` 表（Token 五列独立、`null` 显示 `N/A`）及可折叠评测器/Pairwise 证据 |
+| `aggregate` | 多次重复实验可靠性汇总：顶层判定横幅、元信息、分组可靠性表（通过率、严格通过率、Wilson 95% 置信区间、`flaky` 标记与任务级通过率）、任务级单侧 McNemar 对比、可折叠噪声/可靠性门禁与离散度统计 |
+| `compare` | 顶层判定横幅、溯源信息、各臂判定表、候选对比矩阵（`single` / `pairwise` / `admission` / `gateChange` / `pareto`）、`resourceDeltas` 表（Token 五列独立、`null` 显示 `N/A`）及可折叠评测器/Pairwise 证据（含 `winner` 列） |
 | `evaluate` | 顶层判定横幅、溯源信息与评测器详情表（可展开 `evidence` / `stdoutTail` / `stderrTail`） |
 | `validate` | 评测规范校验摘要与评测器列表 |
 | error envelope | Eval 错误卡片（`producer: "dsh-agent-rsi/eval"`，`error.message`） |

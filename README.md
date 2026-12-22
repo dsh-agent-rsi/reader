@@ -64,7 +64,8 @@ Output safety: `dsh-reader` refuses to overwrite its input file (even with `--fo
 
 | `action` | View |
 | --- | --- |
-| `compare` | Verdict banner, provenance, arms verdicts table, treatment comparison matrix (`single` / `pairwise` / `admission` / `gateChange` / `pareto`), `resourceDeltas` table (5 separate token fields, `null` shown as `N/A`), collapsible evaluator & pairwise evidence |
+| `aggregate` | Multi-repeat reliability summary: verdict banner, metadata, group reliability table (pass rate, strict rate, Wilson 95% CI, flaky flag, task-level pass rate), treatment comparisons with exact one-sided McNemar, collapsible noise/reliability gates and dispersion stats |
+| `compare` | Verdict banner, provenance, arms verdicts table, treatment comparison matrix (`single` / `pairwise` / `admission` / `gateChange` / `pareto`), `resourceDeltas` table (5 separate token fields, `null` shown as `N/A`), collapsible evaluator & pairwise evidence (including `winner` column) |
 | `evaluate` | Verdict banner, provenance, evaluators table with collapsible `evidence` (`stdoutTail` / `stderrTail` / JSON) |
 | `validate` | Spec validation summary & evaluators table |
 | error envelope | Formatted Eval error card (`producer: "dsh-agent-rsi/eval"`, `error.message`) |
