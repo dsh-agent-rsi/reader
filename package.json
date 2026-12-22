@@ -38,11 +38,13 @@
     "LICENSE",
     "README.md",
     "README.zh-CN.md",
+    "CHANGELOG.md",
     "DESIGN.md"
   ],
   "scripts": {
     "build:client": "node scripts/build-dsh-client.mjs",
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "prepublishOnly": "npm run build:client && npm test"
   },
   "engines": {
     "node": ">=22"
