@@ -8,6 +8,8 @@ import {
   formatMs,
   formatSignedDelta,
   formatToken,
+  isMultiAgentData,
+  orderDagNodes,
   summarizeVariant
 } from './view.mjs'
 
@@ -780,6 +782,66 @@ function renderFileChips(files, cls = '') {
   return `<div class="file-chip-list">${files.map(f => `<span class="file-chip ${cls}">${escapeHtml(f)}</span>`).join('')}</div>`
 }
 
+function renderAgentDagHtml(graph, subagents, { title = 'Agent Execution DAG', collapsible = false, open = true } = {}) {
+  const ordered = graph ? orderDagNodes(graph) : []
+  const rowsData = ordered.length
+    ? ordered
+    : (Array.isArray(subagents?.items) ? subagents.items.map(node => ({ node, depth: Number.isFinite(node.depth) && node.depth >= 0 ? node.depth : 1, parentEdge: null })) : [])
+
+  const badges = []
+  if (subagents) {
+    if (subagents.count !== null) badges.push(renderBadge(`subagents: ${subagents.count}`, 'info'))
+    if (subagents.activations !== null) badges.push(renderBadge(`activations: ${subagents.activations}`, ''))
+    if (subagents.maxDepth !== null) badges.push(renderBadge(`maxDepth: ${subagents.maxDepth}`, ''))
+    if ((subagents.failed ?? 0) > 0) badges.push(renderBadge(`failed: ${subagents.failed}`, 'error'))
+    if (subagents.accountingComplete === false) badges.push(renderBadge('incomplete accounting', 'warn'))
+    if (subagents.concurrentWriters) badges.push(renderBadge('concurrentWriters', 'warn'))
+  }
+
+  const fmtNum = v => (v === null || v === undefined ? '<span class="na">N/A</span>' : escapeHtml(v))
+  const fmtTreeSha = sha => sha ? `<span title="${escapeHtml(sha)}">${escapeHtml(sha.slice(0, 10))}</span>` : '<span class="muted">—</span>'
+  const tbody = rowsData.length
+    ? rowsData.map(({ node, depth, parentEdge }) => {
+      const indent = depth > 0 ? `${'\u00a0\u00a0'.repeat(Math.min(depth - 1, 8))}└─ ` : ''
+      const roleTone = node.role === 'root' ? 'info' : node.hasLog === false ? 'warn' : ''
+      const roleLabel = node.role === 'root' ? 'root' : (node.hasLog === false ? 'ext' : 'sub')
+      const pm = [node.provider, node.mode].filter(Boolean).join(' / ') || '—'
+      const spawnParts = []
+      if (parentEdge?.parentSeq !== null && parentEdge?.parentSeq !== undefined) spawnParts.push(`@${parentEdge.parentSeq}`)
+      if (parentEdge?.runId) spawnParts.push(parentEdge.runId.slice(0, 8))
+      if (parentEdge?.activationIndex !== null && parentEdge?.activationIndex !== undefined) spawnParts.push(`#${parentEdge.activationIndex}`)
+      const spawnText = spawnParts.length ? spawnParts.join(' · ') : '—'
+      const trees = (node.startTree || node.endTree)
+        ? `${fmtTreeSha(node.startTree)} → ${fmtTreeSha(node.endTree)}`
+        : '<span class="muted">—</span>'
+      const nameExtra = node.name ? ` <span class="muted">${escapeHtml(node.name)}</span>` : ''
+      const cwBadge = node.concurrentWriters ? ` ${renderBadge('cw', 'warn')}` : ''
+      const tokCells = TOKEN_FIELDS.map(f => `<td class="num">${node.usage?.[f] === null || node.usage?.[f] === undefined ? '<span class="na">N/A</span>' : escapeHtml(formatToken(node.usage[f]))}</td>`).join('')
+      return [
+        '<tr>',
+        `<td class="mono">${escapeHtml(indent)}${renderBadge(roleLabel, roleTone)} ${escapeHtml(node.id)}${nameExtra}${cwBadge}</td>`,
+        `<td class="mono">${escapeHtml(pm)}</td>`,
+        `<td>${renderBadge(node.status ?? 'unknown', node.statusTone)}</td>`,
+        `<td class="mono">${escapeHtml(spawnText)}</td>`,
+        `<td class="num">${fmtNum(node.steps)}</td>`,
+        `<td class="num">${fmtNum(node.modelCalls)}</td>`,
+        `<td class="num">${fmtNum(node.toolCalls)} / ${fmtNum(node.toolErrors)}</td>`,
+        tokCells,
+        `<td class="mono">${trees}</td>`,
+        '</tr>'
+      ].join('')
+    }).join('')
+    : `<tr><td colspan="${8 + TOKEN_FIELDS.length}" class="muted">No agent nodes recorded.</td></tr>`
+
+  const tableHtml = `<div class="table-wrap"><table><thead><tr><th>Agent</th><th>Provider / Mode</th><th>Status</th><th>Spawn</th><th class="num">Steps</th><th class="num">Calls</th><th class="num">Tools / Err</th>${TOKEN_FIELDS.map(f => `<th class="num">${escapeHtml(TOKEN_LABELS[f])}</th>`).join('')}<th>Trees (start → end)</th></tr></thead><tbody>${tbody}</tbody></table></div>`
+  const headerContent = `<span>${escapeHtml(title)}</span><span style="display:flex;flex-wrap:wrap;gap:6px">${badges.join('')}</span>`
+
+  if (collapsible) {
+    return `<details class="card raw-drawer"${open ? ' open' : ''}><summary style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px">${headerContent}</summary>${tableHtml}</details>`
+  }
+  return `<section class="card"><div class="card-header">${headerContent}</div>${tableHtml}</section>`
+}
+
 function renderCompareHtml(artifact) {
   const d = artifact.data
   const sections = []
@@ -867,6 +929,58 @@ function renderCompareHtml(artifact) {
     TOKEN_FIELDS.map(f => `<th class="num">${escapeHtml(TOKEN_LABELS[f])}</th>`).join(''),
     `</tr></thead><tbody>${rowsHtml}</tbody></table></div></section>`
   )
+
+  const multiArms = d.arms.filter(isMultiAgentData)
+  if (multiArms.length) {
+    const fmtTreeCell = (val, dv) => {
+      const base = val === null || val === undefined ? '<span class="na">N/A</span>' : escapeHtml(val)
+      return `${base}${dv !== undefined ? fmtDeltaTag(dv) : ''}`
+    }
+    const treeRows = d.arms.map(arm => {
+      const td = arm.delta?.treeDelta
+      const t = arm.tree
+      const isBase = arm.name === d.baselineName
+      const nameHtml = `<strong>${escapeHtml(arm.name)}</strong>${isBase ? ` ${renderBadge('baseline', 'info')}` : ''}`
+      const flags = [
+        arm.subagents?.accountingComplete === false ? renderBadge('incomplete', 'warn') : '',
+        arm.subagents?.concurrentWriters ? renderBadge('cw', 'warn') : '',
+        arm.limitScope === 'tree' ? renderBadge('tree cap', 'warn') : ''
+      ].filter(Boolean).join(' ')
+      const tokCells = TOKEN_FIELDS.map(field => {
+        const val = t?.usage?.[field]
+        const base = val === null || val === undefined ? '<span class="na">N/A</span>' : escapeHtml(formatToken(val))
+        const dHtml = td ? fmtDeltaTag(td.usageDelta[field]) : ''
+        return `<td class="num">${base}${dHtml}</td>`
+      }).join('')
+      return [
+        '<tr>',
+        `<td>${nameHtml}${flags ? ` ${flags}` : ''}</td>`,
+        `<td class="num">${fmtTreeCell(arm.subagents?.count, td?.subagentCountDelta)}</td>`,
+        `<td class="num">${fmtTreeCell(t?.steps, td?.stepsDelta)}</td>`,
+        `<td class="num">${fmtTreeCell(t?.modelCalls, td?.modelCallsDelta)}</td>`,
+        `<td class="num">${fmtTreeCell(t?.toolCalls, td?.toolCallsDelta)} / ${fmtTreeCell(t?.toolErrors, td?.toolErrorsDelta)}</td>`,
+        tokCells,
+        '</tr>'
+      ].join('')
+    }).join('')
+    sections.push(
+      '<section class="card">',
+      '<div class="card-header"><span>Full-Tree Metrics &amp; Deltas</span><span class="muted">Root + all descendants (null propagates on incomplete logs or retries).</span></div>',
+      '<div class="table-wrap"><table><thead><tr>',
+      '<th>Arm</th><th class="num">Subagents</th><th class="num">Tree Steps</th><th class="num">Tree Calls</th><th class="num">Tree Tools / Err</th>',
+      TOKEN_FIELDS.map(f => `<th class="num">${escapeHtml(TOKEN_LABELS[f])}</th>`).join(''),
+      `</tr></thead><tbody>${treeRows}</tbody></table></div></section>`
+    )
+    for (const arm of multiArms) {
+      if (arm.graph || arm.subagents) {
+        sections.push(renderAgentDagHtml(arm.graph, arm.subagents, {
+          title: `Execution DAG: ${arm.name}`,
+          collapsible: true,
+          open: false
+        }))
+      }
+    }
+  }
 
   // Side-by-side finalText comparator
   const armOptionsLeft = d.arms.map((a, idx) => `<option value="${idx}"${a.name === d.baselineName ? ' selected' : ''}>${escapeHtml(a.name)}</option>`).join('')
@@ -974,6 +1088,10 @@ function renderTraceHtml(artifact) {
     sections.push('<div class="banner info">Visible message and tool text was not exported. Re-run with <code>--text</code> to inspect content.</div>')
   }
 
+  if (d.graph || d.subagents) {
+    sections.push(renderAgentDagHtml(d.graph, d.subagents, { title: 'Agent Execution Tree (Offline)' }))
+  }
+
   sections.push(
     '<section class="card"><div class="card-header"><span>Filters</span><span id="flt-status" class="muted mono"></span></div>',
     '<div class="card-body"><div class="toolbar">',
@@ -1050,34 +1168,53 @@ function renderTraceHtml(artifact) {
 function renderRunHtml(artifact) {
   const d = artifact.data
   const timingStr = d.timing ? `fork ${formatMs(d.timing.forkMs)} · run ${formatMs(d.timing.runMs)} · total ${formatMs(d.timing.totalMs)}` : '—'
-  const tokenRows = TOKEN_FIELDS.map(f => {
-    const v = d.usage[f]
-    return `<td class="num">${v === null ? '<span class="na">N/A</span>' : escapeHtml(formatToken(v))}</td>`
+  const tokenCells = usage => TOKEN_FIELDS.map(f => {
+    const v = usage?.[f]
+    return `<td class="num">${v === null || v === undefined ? '<span class="na">N/A</span>' : escapeHtml(formatToken(v))}</td>`
   }).join('')
+  const isMulti = isMultiAgentData(d)
+  const kvEntries = [
+    ['Child Session', d.id],
+    ['Parent Session', d.parent],
+    ['Status / Reason', `${d.status} / ${d.reason ?? '—'}`],
+    ['Cut-point', `seq ${d.at ?? '—'} (${d.boundary ?? '—'}) · turn ${d.turn ?? '—'} step ${d.step ?? '—'}`],
+    ['Inherited Events', d.inherited],
+    ['Replay Mode', d.replay],
+    ['Variant', summarizeVariant(d.variant)],
+    ['Model', formatModel(d.model)],
+    ['Steps / Max Steps', `${d.steps ?? '—'} / ${d.maxSteps ?? '—'}`],
+    ...(d.maxTreeSteps != null || d.limitScope
+      ? [['Max Tree Steps / Limit Scope', `${d.maxTreeSteps ?? '—'} / ${d.limitScope ?? '—'}`]]
+      : []),
+    ...(d.sourceOrigin
+      ? [['Source Origin', `${d.sourceOrigin}${d.sourceParent ? ` (parent: ${d.sourceParent})` : ''}${d.sourceDepth != null ? ` · depth ${d.sourceDepth}` : ''}`]]
+      : []),
+    ['Model Calls (retries)', `${d.modelCalls ?? '—'} (${d.attemptsWithoutMessage ?? 0})`],
+    ['Tool Calls / Errors', `${d.toolCalls ?? '—'} / ${d.toolErrors ?? '—'}`],
+    ...(isMulti && d.tree
+      ? [['Full-Tree Steps / Calls / Tools (Err)', `${d.tree.steps ?? 'N/A'} / ${d.tree.modelCalls ?? 'N/A'} / ${d.tree.toolCalls ?? 'N/A'} (${d.tree.toolErrors ?? 'N/A'})`]]
+      : []),
+    ['Duration (DSH)', formatMs(d.durationMs)],
+    ['Timing (wall-clock)', timingStr],
+    ['Validity / Scope', `${d.validity ?? '—'} / ${d.scope ?? '—'}`],
+    ['CWD', d.cwd],
+    ['Store', d.store]
+  ]
+  const usageRows = isMulti && d.tree
+    ? `<tr><td class="mono"><strong>Root</strong></td>${tokenCells(d.usage)}</tr>` +
+      `<tr><td class="mono"><strong>Full-Tree</strong></td>${tokenCells(d.tree.usage)}</tr>`
+    : `<tr>${tokenCells(d.usage)}</tr>`
+  const usageHead = isMulti && d.tree
+    ? `<th>Scope</th>${TOKEN_FIELDS.map(f => `<th class="num">${escapeHtml(TOKEN_LABELS[f])}</th>`).join('')}`
+    : TOKEN_FIELDS.map(f => `<th class="num">${escapeHtml(TOKEN_LABELS[f])}</th>`).join('')
 
   return [
     '<section class="card"><div class="card-header"><span>Branch Run Summary</span></div><div class="card-body">',
-    renderKvGrid([
-      ['Child Session', d.id],
-      ['Parent Session', d.parent],
-      ['Status / Reason', `${d.status} / ${d.reason ?? '—'}`],
-      ['Cut-point', `seq ${d.at ?? '—'} (${d.boundary ?? '—'}) · turn ${d.turn ?? '—'} step ${d.step ?? '—'}`],
-      ['Inherited Events', d.inherited],
-      ['Replay Mode', d.replay],
-      ['Variant', summarizeVariant(d.variant)],
-      ['Model', formatModel(d.model)],
-      ['Steps / Max Steps', `${d.steps ?? '—'} / ${d.maxSteps ?? '—'}`],
-      ['Model Calls (retries)', `${d.modelCalls ?? '—'} (${d.attemptsWithoutMessage ?? 0})`],
-      ['Tool Calls / Errors', `${d.toolCalls ?? '—'} / ${d.toolErrors ?? '—'}`],
-      ['Duration (DSH)', formatMs(d.durationMs)],
-      ['Timing (wall-clock)', timingStr],
-      ['Validity / Scope', `${d.validity ?? '—'} / ${d.scope ?? '—'}`],
-      ['CWD', d.cwd],
-      ['Store', d.store]
-    ]),
+    renderKvGrid(kvEntries),
     '</div></section>',
     '<section class="card"><div class="card-header"><span>Token Usage</span><span class="muted">Independent fields (reasoning is never summed into output).</span></div>',
-    `<div class="table-wrap"><table><thead><tr>${TOKEN_FIELDS.map(f => `<th class="num">${escapeHtml(TOKEN_LABELS[f])}</th>`).join('')}</tr></thead><tbody><tr>${tokenRows}</tr></tbody></table></div></section>`,
+    `<div class="table-wrap"><table><thead><tr>${usageHead}</tr></thead><tbody>${usageRows}</tbody></table></div></section>`,
+    isMulti && (d.graph || d.subagents) ? renderAgentDagHtml(d.graph, d.subagents) : '',
     d.error ? `<div class="banner error"><strong>Error:</strong> ${escapeHtml(d.error)}</div>` : '',
     `<section class="card"><div class="card-header"><span>Final Text</span></div><div class="card-body"><pre class="pre-box">${escapeHtml(d.finalText || '(empty)')}</pre></div></section>`
   ].join('\n')
@@ -1085,11 +1222,12 @@ function renderRunHtml(artifact) {
 
 function renderRecordHtml(artifact) {
   const d = artifact.data
+  const hasMissingId = d.missingCheckpoints.some(m => m?.id)
   const missingHtml = d.missingCheckpoints.length
     ? [
       '<section class="card"><div class="card-header"><span>Missing Checkpoints</span>' + renderBadge(`${d.missingCheckpoints.length} failed`, 'error') + '</div>',
-      '<div class="table-wrap"><table><thead><tr><th class="num">seq</th><th>error</th></tr></thead><tbody>',
-      d.missingCheckpoints.map(m => `<tr><td class="num">${escapeHtml(m.seq)}</td><td class="mono">${escapeHtml(m.error)}</td></tr>`).join(''),
+      `<div class="table-wrap"><table><thead><tr>${hasMissingId ? '<th>session</th>' : ''}<th class="num">seq</th><th>error</th></tr></thead><tbody>`,
+      d.missingCheckpoints.map(m => `<tr>${hasMissingId ? `<td class="mono">${escapeHtml(m.id ?? d.id ?? '—')}</td>` : ''}<td class="num">${escapeHtml(m.seq)}</td><td class="mono">${escapeHtml(m.error)}</td></tr>`).join(''),
       '</tbody></table></div></section>'
     ].join('')
     : ''
@@ -1101,6 +1239,25 @@ function renderRecordHtml(artifact) {
       `<td class="num">${escapeHtml(c.untracked ?? '—')}</td><td class="num">${escapeHtml(c.ignored ?? '—')}</td><td class="mono">${escapeHtml(c.scope ?? '—')}</td></tr>`
     ).join('')
     : '<tr><td colspan="8" class="muted">No checkpoints recorded.</td></tr>'
+
+  const subCpList = Array.isArray(d.subagentCheckpoints) ? d.subagentCheckpoints : []
+  const subCpHtml = subCpList.length
+    ? [
+      '<section class="card"><div class="card-header"><span>Subagent Start Checkpoints</span>' +
+      '<div class="toolbar"><label>Shell <select id="cmd-shell"><option value="bash">Bash</option><option value="ps">PowerShell</option></select></label></div></div>',
+      '<div class="table-wrap"><table><thead><tr><th>id</th><th>parentSession</th><th class="num">depth</th><th class="num">seq</th><th class="num">turn / step</th><th>commit</th><th>scope</th><th>actions</th></tr></thead><tbody>',
+      subCpList.map(c => {
+        const cmds = buildReplayCommands(c.id, c.seq, { store: d.store })
+        const actions = `<button type="button" class="small-btn" data-copy-text="${escapeHtml(cmds.run)}" data-copy-bash="${escapeHtml(cmds.run)}" data-copy-ps="${escapeHtml(cmds.powershell.run)}">Copy run cmd</button> ` +
+          `<button type="button" class="small-btn" data-copy-text="${escapeHtml(cmds.compare)}" data-copy-bash="${escapeHtml(cmds.compare)}" data-copy-ps="${escapeHtml(cmds.powershell.compare)}">Copy compare cmd</button>`
+        return `<tr><td class="mono">${escapeHtml(c.id)}</td><td class="mono">${escapeHtml(c.parentSession ?? '—')}</td><td class="num">${escapeHtml(c.depth ?? '—')}</td>` +
+          `<td class="num">${escapeHtml(c.seq)}</td><td class="num">${escapeHtml(c.turn ?? '—')} / ${escapeHtml(c.step ?? '—')}</td>` +
+          `<td class="mono" title="${escapeHtml(c.commit ?? '')}">${escapeHtml(c.commit ? String(c.commit).slice(0, 10) : '—')}</td>` +
+          `<td class="mono">${escapeHtml(c.scope ?? '—')}</td><td>${actions}</td></tr>`
+      }).join(''),
+      '</tbody></table></div></section>'
+    ].join('')
+    : ''
 
   return [
     '<section class="card"><div class="card-header"><span>Recording Summary</span></div><div class="card-body">',
@@ -1115,6 +1272,7 @@ function renderRecordHtml(artifact) {
     missingHtml,
     '<section class="card"><div class="card-header"><span>Checkpoints</span></div>',
     `<div class="table-wrap"><table><thead><tr><th class="num">seq</th><th>type</th><th class="num">turn</th><th class="num">step</th><th>commit</th><th class="num">untracked</th><th class="num">ignored</th><th>scope</th></tr></thead><tbody>${cpRows}</tbody></table></div></section>`,
+    subCpHtml,
     `<section class="card"><div class="card-header"><span>Final Text</span></div><div class="card-body"><pre class="pre-box">${escapeHtml(d.finalText || '(empty)')}</pre></div></section>`
   ].join('\n')
 }
@@ -1326,6 +1484,28 @@ function renderEvalCompareHtml(artifact) {
       '<section class="card"><div class="card-header"><span>Resource Deltas (treatment - baseline)</span><span class="muted">Token columns kept strictly separate (reasoning is never summed into output).</span></div>',
       `<div class="table-wrap"><table><thead><tr><th>Treatment</th><th class="num">Steps</th><th class="num">Model Calls</th><th class="num">Tool Calls</th><th class="num">Tool Err</th><th class="num">Duration</th>${TOKEN_FIELDS.map(f => `<th class="num">${escapeHtml(TOKEN_LABELS[f])}</th>`).join('')}</tr></thead><tbody>${rdRows}</tbody></table></div></section>`
     )
+
+    if (d.comparisons.some(cmp => cmp.resourceDeltas.tree || cmp.resourceDeltas.subagentCount !== null)) {
+      const trdRows = d.comparisons.map(cmp => {
+        const rd = cmp.resourceDeltas
+        const tr = rd.tree
+        return [
+          '<tr>',
+          `<td><strong>${escapeHtml(cmp.name)}</strong></td>`,
+          fmtDeltaCell(rd.subagentCount),
+          fmtDeltaCell(tr?.steps),
+          fmtDeltaCell(tr?.modelCalls),
+          fmtDeltaCell(tr?.toolCalls),
+          fmtDeltaCell(tr?.toolErrors),
+          ...TOKEN_FIELDS.map(f => fmtDeltaCell(tr?.usage?.[f])),
+          '</tr>'
+        ].join('')
+      }).join('')
+      sections.push(
+        '<section class="card"><div class="card-header"><span>Full-Tree Resource Deltas (treatment - baseline)</span><span class="muted">Root + all descendants (N/A on incomplete logs or retries).</span></div>',
+        `<div class="table-wrap"><table><thead><tr><th>Treatment</th><th class="num">Subagents</th><th class="num">Tree Steps</th><th class="num">Tree Calls</th><th class="num">Tree Tool Calls</th><th class="num">Tree Tool Err</th>${TOKEN_FIELDS.map(f => `<th class="num">${escapeHtml(TOKEN_LABELS[f])}</th>`).join('')}</tr></thead><tbody>${trdRows}</tbody></table></div></section>`
+      )
+    }
 
     for (const cmp of d.comparisons) {
       if (cmp.pairwise.length) {

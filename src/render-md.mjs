@@ -7,6 +7,8 @@ import {
   formatMs,
   formatSignedDelta,
   formatToken,
+  isMultiAgentData,
+  orderDagNodes,
   summarizeVariant
 } from './view.mjs'
 
@@ -31,6 +33,53 @@ function renderRawJsonDetails(raw) {
     '',
     '</details>'
   ].join('\n')
+}
+
+function renderAgentDagMd(graph, subagents, headingText = '## Agent Execution DAG') {
+  const ordered = graph ? orderDagNodes(graph) : []
+  const rowsData = ordered.length
+    ? ordered
+    : (Array.isArray(subagents?.items) ? subagents.items.map(node => ({ node, depth: Number.isFinite(node.depth) && node.depth >= 0 ? node.depth : 1, parentEdge: null })) : [])
+
+  const lines = [headingText, '']
+  if (subagents) {
+    const summaryParts = []
+    if (subagents.count !== null) summaryParts.push(`subagents: ${subagents.count}`)
+    if (subagents.activations !== null) summaryParts.push(`activations: ${subagents.activations}`)
+    if (subagents.maxDepth !== null) summaryParts.push(`maxDepth: ${subagents.maxDepth}`)
+    if ((subagents.failed ?? 0) > 0) summaryParts.push(`failed: ${subagents.failed}`)
+    if (subagents.accountingComplete === false) summaryParts.push('accountingComplete: false')
+    if (subagents.concurrentWriters) summaryParts.push('concurrentWriters: true')
+    if (summaryParts.length) lines.push(`> ${summaryParts.map(mdInline).join(' · ')}`, '')
+  }
+
+  if (!rowsData.length) {
+    lines.push('_No agent nodes recorded._', '')
+    return lines
+  }
+
+  const fmtNum = v => (v === null || v === undefined ? 'N/A' : String(v))
+  lines.push(`| Agent | Provider / Mode | Status | Spawn | Steps | Calls | Tools / Err | ${TOKEN_FIELDS.map(f => TOKEN_LABELS[f]).join(' | ')} | Trees |`)
+  lines.push(`| --- | --- | --- | --- | --- | --- | --- | ${TOKEN_FIELDS.map(() => '---').join(' | ')} | --- |`)
+  for (const { node, depth, parentEdge } of rowsData) {
+    const indent = depth > 0 ? `${'\u00a0\u00a0'.repeat(Math.min(depth - 1, 8))}└─ ` : ''
+    const roleLabel = node.role === 'root' ? 'root' : (node.hasLog === false ? 'ext' : 'sub')
+    const nameExtra = node.name ? ` (${node.name})` : ''
+    const cwExtra = node.concurrentWriters ? ' [cw]' : ''
+    const agentCell = `${indent}[${roleLabel}] ${node.id}${nameExtra}${cwExtra}`
+    const pm = [node.provider, node.mode].filter(Boolean).join(' / ') || '—'
+    const spawnParts = []
+    if (parentEdge?.parentSeq !== null && parentEdge?.parentSeq !== undefined) spawnParts.push(`@${parentEdge.parentSeq}`)
+    if (parentEdge?.runId) spawnParts.push(parentEdge.runId.slice(0, 8))
+    if (parentEdge?.activationIndex !== null && parentEdge?.activationIndex !== undefined) spawnParts.push(`#${parentEdge.activationIndex}`)
+    const trees = (node.startTree || node.endTree)
+      ? `${node.startTree ? node.startTree.slice(0, 10) : '—'} → ${node.endTree ? node.endTree.slice(0, 10) : '—'}`
+      : '—'
+    const tokCols = TOKEN_FIELDS.map(f => mdCell(formatToken(node.usage?.[f]))).join(' | ')
+    lines.push(`| ${mdCell(agentCell)} | ${mdCell(pm)} | ${mdCell(node.status ?? 'unknown')} | ${mdCell(spawnParts.join(' · ') || '—')} | ${mdCell(fmtNum(node.steps))} | ${mdCell(fmtNum(node.modelCalls))} | ${mdCell(`${fmtNum(node.toolCalls)} / ${fmtNum(node.toolErrors)}`)} | ${tokCols} | ${mdCell(trees)} |`)
+  }
+  lines.push('')
+  return lines
 }
 
 function renderCompareMd(artifact, title) {
@@ -95,6 +144,44 @@ function renderCompareMd(artifact, title) {
   }
   lines.push('')
 
+  const multiArms = d.arms.filter(isMultiAgentData)
+  if (multiArms.length) {
+    const fmtTreeVal = (val, dv) => {
+      const base = val === null || val === undefined ? 'N/A' : String(val)
+      if (dv === undefined) return base
+      if (dv === null) return `${base} (Δ N/A)`
+      return `${base} (${formatSignedDelta(dv)})`
+    }
+    lines.push('## Full-Tree Metrics & Deltas', '')
+    lines.push('> Root + all descendants (`N/A` propagates on incomplete logs or retries).', '')
+    lines.push(`| Arm | Subagents | Tree Steps | Tree Calls | Tree Tools / Err | ${TOKEN_FIELDS.map(f => TOKEN_LABELS[f]).join(' | ')} |`)
+    lines.push(`| --- | --- | --- | --- | --- | ${TOKEN_FIELDS.map(() => '---').join(' | ')} |`)
+    for (const arm of d.arms) {
+      const td = arm.delta?.treeDelta
+      const t = arm.tree
+      const label = arm.name === d.baselineName ? `${arm.name} (baseline)` : arm.name
+      const flags = [
+        arm.subagents?.accountingComplete === false ? 'incomplete' : '',
+        arm.subagents?.concurrentWriters ? 'cw' : '',
+        arm.limitScope === 'tree' ? 'tree cap' : ''
+      ].filter(Boolean)
+      const nameCell = flags.length ? `${label} [${flags.join(', ')}]` : label
+      const tokCols = TOKEN_FIELDS.map(field => {
+        const base = formatToken(t?.usage?.[field])
+        if (!td) return mdCell(base)
+        const dv = td.usageDelta[field]
+        return mdCell(dv === null || dv === undefined ? `${base} (Δ N/A)` : `${base} (${formatSignedDelta(dv)})`)
+      }).join(' | ')
+      lines.push(`| ${mdCell(nameCell)} | ${mdCell(fmtTreeVal(arm.subagents?.count, td?.subagentCountDelta))} | ${mdCell(fmtTreeVal(t?.steps, td?.stepsDelta))} | ${mdCell(fmtTreeVal(t?.modelCalls, td?.modelCallsDelta))} | ${mdCell(`${fmtTreeVal(t?.toolCalls, td?.toolCallsDelta)} / ${fmtTreeVal(t?.toolErrors, td?.toolErrorsDelta)}`)} | ${tokCols} |`)
+    }
+    lines.push('')
+    for (const arm of multiArms) {
+      if (arm.graph || arm.subagents) {
+        lines.push('<details>', `<summary>Execution DAG: ${mdInline(arm.name)}</summary>`, '', ...renderAgentDagMd(arm.graph, arm.subagents, `### DAG: ${mdInline(arm.name)}`), '</details>', '')
+      }
+    }
+  }
+
   lines.push('## Final Text', '')
   for (const arm of d.arms) {
     const sameNote = arm.delta ? ` · sameFinalText: ${arm.delta.sameFinalText ? 'yes' : 'no'}` : ' · baseline'
@@ -155,6 +242,10 @@ function renderTraceMd(artifact, title) {
     lines.push('> Message/tool text was not exported. Re-run with `--text` to include visible text.', '')
   }
 
+  if (d.graph || d.subagents) {
+    lines.push(...renderAgentDagMd(d.graph, d.subagents, '## Agent Execution Tree (Offline)'))
+  }
+
   for (const turn of d.turns) {
     const turnNote = turn.reason ? ` (${mdInline(turn.reason)})` : ''
     lines.push(`## ${mdInline(turn.label)}${turnNote}`, '')
@@ -195,6 +286,7 @@ function renderTraceMd(artifact, title) {
 
 function renderRunMd(artifact, title) {
   const d = artifact.data
+  const isMulti = isMultiAgentData(d)
   const lines = [heading(artifact, title), '']
   const rows = [
     ['id', d.id],
@@ -205,8 +297,17 @@ function renderRunMd(artifact, title) {
     ['variant', summarizeVariant(d.variant)],
     ['model', formatModel(d.model)],
     ['steps / maxSteps', `${d.steps ?? '—'} / ${d.maxSteps ?? '—'}`],
+    ...(d.maxTreeSteps != null || d.limitScope
+      ? [['maxTreeSteps / limitScope', `${d.maxTreeSteps ?? '—'} / ${d.limitScope ?? '—'}`]]
+      : []),
+    ...(d.sourceOrigin
+      ? [['sourceOrigin', `${d.sourceOrigin}${d.sourceParent ? ` (parent: ${d.sourceParent})` : ''}${d.sourceDepth != null ? ` · depth ${d.sourceDepth}` : ''}`]]
+      : []),
     ['modelCalls (retries)', `${d.modelCalls ?? '—'} (${d.attemptsWithoutMessage ?? 0})`],
     ['toolCalls / toolErrors', `${d.toolCalls ?? '—'} / ${d.toolErrors ?? '—'}`],
+    ...(isMulti && d.tree
+      ? [['full-tree steps / calls / tools (err)', `${d.tree.steps ?? 'N/A'} / ${d.tree.modelCalls ?? 'N/A'} / ${d.tree.toolCalls ?? 'N/A'} (${d.tree.toolErrors ?? 'N/A'})`]]
+      : []),
     ['durationMs', formatMs(d.durationMs)],
     ['timing', d.timing ? `fork ${formatMs(d.timing.forkMs)} · run ${formatMs(d.timing.runMs)} · total ${formatMs(d.timing.totalMs)}` : '—'],
     ['validity / scope', `${d.validity ?? '—'} / ${d.scope ?? '—'}`],
@@ -221,9 +322,20 @@ function renderRunMd(artifact, title) {
   if (boundaryNote) lines.push(boundaryNote)
 
   lines.push('## Usage', '')
-  lines.push(`| ${TOKEN_FIELDS.map(f => TOKEN_LABELS[f]).join(' | ')} |`)
-  lines.push(`| ${TOKEN_FIELDS.map(() => '---').join(' | ')} |`)
-  lines.push(`| ${TOKEN_FIELDS.map(f => formatToken(d.usage[f])).join(' | ')} |`, '')
+  if (isMulti && d.tree) {
+    lines.push(`| Scope | ${TOKEN_FIELDS.map(f => TOKEN_LABELS[f]).join(' | ')} |`)
+    lines.push(`| --- | ${TOKEN_FIELDS.map(() => '---').join(' | ')} |`)
+    lines.push(`| Root | ${TOKEN_FIELDS.map(f => mdCell(formatToken(d.usage[f]))).join(' | ')} |`)
+    lines.push(`| Full-Tree | ${TOKEN_FIELDS.map(f => mdCell(formatToken(d.tree.usage[f]))).join(' | ')} |`, '')
+  } else {
+    lines.push(`| ${TOKEN_FIELDS.map(f => TOKEN_LABELS[f]).join(' | ')} |`)
+    lines.push(`| ${TOKEN_FIELDS.map(() => '---').join(' | ')} |`)
+    lines.push(`| ${TOKEN_FIELDS.map(f => mdCell(formatToken(d.usage[f]))).join(' | ')} |`, '')
+  }
+
+  if (isMulti && (d.graph || d.subagents)) {
+    lines.push(...renderAgentDagMd(d.graph, d.subagents))
+  }
 
   if (d.error) {
     lines.push('## Error', '', mdFence(d.error, 'text'), '')
@@ -246,8 +358,15 @@ function renderRecordMd(artifact, title) {
   lines.push('')
 
   if (d.missingCheckpoints.length) {
-    lines.push('## Missing Checkpoints', '', '| seq | error |', '| --- | --- |')
-    for (const m of d.missingCheckpoints) lines.push(`| ${mdCell(m.seq)} | ${mdCell(m.error)} |`)
+    const hasMissingId = d.missingCheckpoints.some(m => m?.id)
+    lines.push('## Missing Checkpoints', '')
+    if (hasMissingId) {
+      lines.push('| session | seq | error |', '| --- | --- | --- |')
+      for (const m of d.missingCheckpoints) lines.push(`| ${mdCell(m.id ?? d.id ?? '—')} | ${mdCell(m.seq)} | ${mdCell(m.error)} |`)
+    } else {
+      lines.push('| seq | error |', '| --- | --- |')
+      for (const m of d.missingCheckpoints) lines.push(`| ${mdCell(m.seq)} | ${mdCell(m.error)} |`)
+    }
     lines.push('')
   }
 
@@ -260,6 +379,21 @@ function renderRecordMd(artifact, title) {
   } else {
     lines.push('_No checkpoints recorded._')
   }
+
+  const subCpList = Array.isArray(d.subagentCheckpoints) ? d.subagentCheckpoints : []
+  if (subCpList.length) {
+    lines.push('', '## Subagent Start Checkpoints', '')
+    lines.push('| id | parentSession | depth | seq | turn / step | commit | scope |', '| --- | --- | --- | --- | --- | --- | --- |')
+    for (const c of subCpList) {
+      lines.push(`| ${mdCell(c.id)} | ${mdCell(c.parentSession ?? '—')} | ${mdCell(c.depth ?? '—')} | ${mdCell(c.seq)} | ${mdCell(`${c.turn ?? '—'} / ${c.step ?? '—'}`)} | ${mdCell(c.commit ? String(c.commit).slice(0, 10) : '—')} | ${mdCell(c.scope ?? '—')} |`)
+    }
+    lines.push('')
+    for (const c of subCpList) {
+      const cmds = buildReplayCommands(c.id, c.seq, { store: d.store })
+      lines.push(`- Subagent ${mdCode(c.id)} at ${mdCode(`seq ${c.seq}`)}: ${mdCode(cmds.run)}`)
+    }
+  }
+
   lines.push('', '## Final Text', '', mdFence(d.finalText || '(empty)', 'text'), '')
   lines.push(renderRawJsonDetails(artifact.raw))
   return lines.join('\n') + '\n'
@@ -421,6 +555,19 @@ function renderEvalCompareMd(artifact, title) {
       lines.push(`| ${mdCell(cmp.name)} | ${mdCell(formatSignedDelta(rd.steps))} | ${mdCell(formatSignedDelta(rd.modelCalls))} | ${mdCell(formatSignedDelta(rd.toolCalls))} | ${mdCell(formatSignedDelta(rd.toolErrors))} | ${mdCell(formatSignedDelta(rd.durationMs, { unit: ' ms' }))} | ${TOKEN_FIELDS.map(f => mdCell(formatSignedDelta(rd.usage[f]))).join(' | ')} |`)
     }
     lines.push('')
+
+    if (d.comparisons.some(cmp => cmp.resourceDeltas.tree || cmp.resourceDeltas.subagentCount !== null)) {
+      lines.push('## Full-Tree Resource Deltas (treatment - baseline)', '')
+      lines.push('> Root + all descendants (`N/A` indicates non-finite or missing counts).', '')
+      lines.push(`| Treatment | Subagents | Tree Steps | Tree Calls | Tree Tool Calls | Tree Tool Err | ${TOKEN_FIELDS.map(f => TOKEN_LABELS[f]).join(' | ')} |`)
+      lines.push(`| --- | --- | --- | --- | --- | --- | ${TOKEN_FIELDS.map(() => '---').join(' | ')} |`)
+      for (const cmp of d.comparisons) {
+        const rd = cmp.resourceDeltas
+        const tr = rd.tree
+        lines.push(`| ${mdCell(cmp.name)} | ${mdCell(formatSignedDelta(rd.subagentCount))} | ${mdCell(formatSignedDelta(tr?.steps))} | ${mdCell(formatSignedDelta(tr?.modelCalls))} | ${mdCell(formatSignedDelta(tr?.toolCalls))} | ${mdCell(formatSignedDelta(tr?.toolErrors))} | ${TOKEN_FIELDS.map(f => mdCell(formatSignedDelta(tr?.usage?.[f]))).join(' | ')} |`)
+      }
+      lines.push('')
+    }
 
     for (const cmp of d.comparisons) {
       if (cmp.pairwise.length) {

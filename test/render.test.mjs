@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { renderArtifact } from '../src/index.mjs'
 import { escapeHtml, escapeJsonForScript, mdCell, mdFence, psQuote, shellQuote } from '../src/escape.mjs'
-import { buildReplayCommands } from '../src/view.mjs'
+import { buildReplayCommands, orderDagNodes } from '../src/view.mjs'
 
 const rootDir = fileURLToPath(new URL('..', import.meta.url))
 const fixturesDir = join(rootDir, 'fixtures')
@@ -325,4 +325,235 @@ test('regression: eval-aggregate renders Wilson CI, flaky badge, McNemar, gates,
   assert.ok(mdBody.includes('Dispersion Stats: concise'))
   assert.ok(mdBody.includes('latency-check'))
   assert.ok(!mdBody.includes('<img src=x onerror=alert(1)>'))
+})
+
+test('multi-agent replay and eval views render DAGs, full-tree metrics/deltas, null preservation, escaping, and stay hidden for single-agent', () => {
+  // Single-agent run/compare with zero subagents and 1-node graph stays uncluttered
+  const singleRun = {
+    schemaVersion: 1,
+    producer: 'dsh-agent-rsi/replay',
+    action: 'run',
+    id: 'run-single',
+    parent: 'root-0',
+    mode: 'branch',
+    status: 'completed',
+    reason: 'completed',
+    steps: 1,
+    modelCalls: 1,
+    toolCalls: 0,
+    toolErrors: 0,
+    usage: { inputTokens: 10, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 5, reasoningTokens: 2 },
+    subagents: { count: 0, activations: 0, maxDepth: 0, failed: 0, accountingComplete: true, concurrentWriters: false, steps: 0, modelCalls: 0, toolCalls: 0, toolErrors: 0, usage: { inputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 0, reasoningTokens: 0 }, items: [] },
+    tree: { steps: 1, modelCalls: 1, toolCalls: 0, toolErrors: 0, usage: { inputTokens: 10, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 5, reasoningTokens: 2 } },
+    graph: { rootId: 'run-single', nodes: [{ id: 'run-single', role: 'root', depth: 0, status: 'completed', steps: 1, modelCalls: 1, toolCalls: 0, toolErrors: 0, usage: { inputTokens: 10, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 5, reasoningTokens: 2 } }], edges: [] }
+  }
+  assert.ok(!renderArtifact(singleRun, { format: 'html' }).includes('Agent Execution DAG'))
+  assert.ok(!renderArtifact(singleRun, { format: 'md' }).includes('## Agent Execution DAG'))
+
+  // Multi-agent run with XSS/Markdown payloads, cyclic edges, null usage, and isolated subagent metadata
+  const xssId = 'sub-<script>alert(1)</script>|`w`'
+  const multiRun = {
+    schemaVersion: 1,
+    producer: 'dsh-agent-rsi/replay',
+    action: 'run',
+    id: 'run-multi',
+    parent: 'root-0',
+    mode: 'branch',
+    status: 'step_limit',
+    reason: 'tree_step_limit',
+    maxSteps: 10,
+    maxTreeSteps: 6,
+    limitScope: 'tree',
+    sourceOrigin: 'subagent',
+    sourceParent: 'parent-9',
+    sourceDepth: 1,
+    validity: 'isolated_subagent_start',
+    steps: 2,
+    modelCalls: 2,
+    toolCalls: 1,
+    toolErrors: 0,
+    usage: { inputTokens: 10, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 4, reasoningTokens: 3 },
+    subagents: {
+      count: 2,
+      activations: 2,
+      maxDepth: 1,
+      failed: 1,
+      accountingComplete: false,
+      concurrentWriters: true,
+      steps: null,
+      modelCalls: null,
+      toolCalls: 1,
+      toolErrors: 0,
+      usage: { inputTokens: null, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: null, reasoningTokens: 5 },
+      items: [
+        { id: xssId, parentId: 'run-multi', depth: 1, provider: 'spawn|bad', mode: 'continuable', hasLog: true, status: 'completed', startTree: 'a'.repeat(40), endTree: 'b'.repeat(40), concurrentWriters: true, steps: 2, modelCalls: 2, toolCalls: 1, toolErrors: 0, usage: { inputTokens: 7, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 3, reasoningTokens: 5 } },
+        { id: 'ext-child', parentId: 'run-multi', depth: 1, mode: 'external', hasLog: false, status: 'incomplete', steps: null, modelCalls: null, toolCalls: null, toolErrors: null, usage: { inputTokens: null, cacheReadTokens: null, cacheWriteTokens: null, outputTokens: null, reasoningTokens: null } }
+      ]
+    },
+    tree: { steps: null, modelCalls: null, toolCalls: 2, toolErrors: 0, usage: { inputTokens: null, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: null, reasoningTokens: 8 } },
+    graph: {
+      rootId: 'run-multi',
+      nodes: [
+        { id: 'run-multi', role: 'root', depth: 0, status: 'step_limit', steps: 2, modelCalls: 2, toolCalls: 1, toolErrors: 0, usage: { inputTokens: 10, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 4, reasoningTokens: 3 } },
+        { id: xssId, parentId: 'run-multi', depth: 1, provider: 'spawn|bad', mode: 'continuable', hasLog: true, status: 'completed', startTree: 'a'.repeat(40), endTree: 'b'.repeat(40), concurrentWriters: true, steps: 2, modelCalls: 2, toolCalls: 1, toolErrors: 0, usage: { inputTokens: 7, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 3, reasoningTokens: 5 } },
+        { id: 'ext-child', parentId: 'run-multi', depth: 1, mode: 'external', hasLog: false, status: 'incomplete', steps: null, modelCalls: null, toolCalls: null, toolErrors: null, usage: { inputTokens: null, cacheReadTokens: null, cacheWriteTokens: null, outputTokens: null, reasoningTokens: null } }
+      ],
+      edges: [
+        { from: 'run-multi', to: xssId, kind: 'spawn', parentSeq: 4, runId: 'runid123456', activationIndex: 0 },
+        { from: xssId, to: 'run-multi', kind: 'spawn', parentSeq: 9, activationIndex: 1 }, // cycle guard test
+        { from: 'run-multi', to: 'ext-child', kind: 'spawn', parentSeq: 6, activationIndex: 2 }
+      ]
+    }
+  }
+  const runHtml = renderArtifact(multiRun, { format: 'html' })
+  assert.ok(runHtml.includes('Agent Execution DAG'))
+  assert.ok(runHtml.includes('Max Tree Steps / Limit Scope'))
+  assert.ok(runHtml.includes('Source Origin'))
+  assert.ok(runHtml.includes('Full-Tree'))
+  assert.ok(runHtml.includes('concurrentWriters'))
+  assert.ok(runHtml.includes('incomplete accounting'))
+  assert.ok(runHtml.includes('failed: 1'))
+  assert.ok(runHtml.includes('<td class="mono"><strong>Full-Tree</strong></td><td class="num"><span class="na">N/A</span></td><td class="num">0</td><td class="num">0</td><td class="num"><span class="na">N/A</span></td><td class="num">8</td>'))
+  assert.ok(runHtml.includes('aaaaaaaaaa'))
+  assert.ok(runHtml.includes('bbbbbbbbbb'))
+  assert.ok(!runHtml.includes('<script>alert(1)</script>'))
+  assert.ok(runHtml.includes('&lt;script&gt;alert(1)&lt;/script&gt;'))
+
+  const runMd = renderArtifact(multiRun, { format: 'md' }).split('<summary>Raw JSON</summary>')[0]
+  assert.ok(runMd.includes('## Agent Execution DAG'))
+  assert.ok(runMd.includes('| Full-Tree | N/A | 0 | 0 | N/A | 8 |'))
+  assert.ok(runMd.includes('concurrentWriters: true'))
+  assert.ok(runMd.includes('accountingComplete: false'))
+  assert.ok(runMd.includes('spawn\\|bad'))
+  assert.ok(runMd.includes('└─ [sub]'))
+  assert.ok(!runMd.includes('<script>alert(1)</script>'))
+
+  // Multi-agent record with subagentCheckpoints & subagent missingCheckpoints
+  const rec = {
+    schemaVersion: 1,
+    producer: 'dsh-agent-rsi/replay',
+    action: 'record',
+    id: 'root-rec',
+    root: '/repo',
+    store: '/store',
+    status: 'completed',
+    reason: 'completed',
+    checkpoints: [{ seq: 1, type: 'step/start', turn: 1, step: 1, commit: 'c'.repeat(40), untracked: 0, ignored: 0, scope: 'worktree-non-ignored' }],
+    subagentCheckpoints: [{ id: 'sub-1', parentSession: 'root-rec', depth: 1, seq: 2, type: 'step/start', turn: 1, step: 1, commit: 'd'.repeat(40), scope: 'worktree-non-ignored' }],
+    missingCheckpoints: [{ id: 'sub-2', seq: 2, error: 'git failed' }]
+  }
+  const recHtml = renderArtifact(rec, { format: 'html' })
+  assert.ok(recHtml.includes('Subagent Start Checkpoints'))
+  assert.ok(recHtml.includes('data-copy-bash='))
+  assert.ok(recHtml.includes('data-copy-ps='))
+  assert.ok(recHtml.includes('id="cmd-shell"'))
+  assert.ok(recHtml.includes('<th>session</th>'))
+  assert.ok(recHtml.includes('sub-2'))
+  const recMd = renderArtifact(rec, { format: 'md' }).split('<summary>Raw JSON</summary>')[0]
+  assert.ok(recMd.includes('## Subagent Start Checkpoints'))
+  assert.match(recMd, /dsh-replay run --id '?sub-1'? --event 2/)
+  assert.ok(recMd.includes('| session | seq | error |'))
+
+  // Multi-agent inspect offline tree
+  const trace = {
+    schemaVersion: 1,
+    producer: 'dsh-agent-rsi/replay',
+    action: 'inspect',
+    id: 'root-ins',
+    count: 2,
+    at: 1,
+    events: [{ seq: 0, type: 'turn/start', turn: 1 }, { seq: 1, type: 'turn/end', turn: 1, reason: 'completed' }],
+    subagents: multiRun.subagents,
+    graph: multiRun.graph
+  }
+  assert.ok(renderArtifact(trace, { format: 'html' }).includes('Agent Execution Tree (Offline)'))
+  assert.ok(renderArtifact(trace, { format: 'md' }).includes('## Agent Execution Tree (Offline)'))
+
+  // Multi-agent replay compare & eval compare
+  const cmp = {
+    schemaVersion: 1,
+    producer: 'dsh-agent-rsi/replay',
+    action: 'compare',
+    parent: 'root-0',
+    at: 1,
+    boundary: 'step/end',
+    turn: 1,
+    step: 1,
+    arms: [
+      { ...singleRun, name: 'baseline', workspaceDiff: { hasChanges: false, changedFiles: [], addedFiles: [], deletedFiles: [], patch: '' } },
+      { ...multiRun, name: 'delegated', workspaceDiff: { hasChanges: false, changedFiles: [], addedFiles: [], deletedFiles: [], patch: '' } }
+    ],
+    comparison: {
+      baseline: 'baseline',
+      deltas: [{
+        name: 'delegated',
+        sameStatus: false,
+        sameFinalText: false,
+        sameWorkspace: true,
+        usageDelta: { inputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 0, reasoningTokens: 0 },
+        treeDelta: { stepsDelta: null, modelCallsDelta: null, toolCallsDelta: 2, toolErrorsDelta: 0, subagentCountDelta: 2, usageDelta: { inputTokens: null, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: null, reasoningTokens: 6 } }
+      }]
+    }
+  }
+  const cmpHtml = renderArtifact(cmp, { format: 'html' })
+  assert.ok(cmpHtml.includes('Full-Tree Metrics &amp; Deltas'))
+  assert.ok(cmpHtml.includes('Execution DAG: delegated'))
+  assert.ok(cmpHtml.includes('Δ N/A'))
+  const cmpMd = renderArtifact(cmp, { format: 'md' }).split('<summary>Raw JSON</summary>')[0]
+  assert.ok(cmpMd.includes('## Full-Tree Metrics & Deltas'))
+  assert.ok(cmpMd.includes('Execution DAG: delegated'))
+  assert.ok(cmpMd.includes('Δ N/A'))
+
+  const evalCmp = JSON.parse(loadFixture('eval-compare.eval.json'))
+  evalCmp.comparisons[0].resourceDeltas.subagentCount = 1
+  evalCmp.comparisons[0].resourceDeltas.tree = {
+    steps: 3, modelCalls: 2, toolCalls: 1, toolErrors: 0,
+    usage: { inputTokens: null, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 7, reasoningTokens: 4 }
+  }
+  const evalHtml = renderArtifact(evalCmp, { format: 'html' })
+  assert.ok(evalHtml.includes('Full-Tree Resource Deltas (treatment - baseline)'))
+  assert.ok(evalHtml.includes('+7'))
+  assert.ok(evalHtml.includes('+4'))
+  assert.ok(evalHtml.includes('N/A'))
+  const evalMd = renderArtifact(evalCmp, { format: 'md' }).split('<summary>Raw JSON</summary>')[0]
+  assert.ok(evalMd.includes('## Full-Tree Resource Deltas (treatment - baseline)'))
+  assert.ok(evalMd.includes('| +1 | +3 | +2 | +1 | 0 | N/A | 0 | 0 | +7 | +4 |'))
+})
+
+test('orderDagNodes breaks cycles, preserves DFS child order, handles orphans, and uses nbsp for depth >= 2 in Markdown', () => {
+  const ordered = orderDagNodes({
+    rootId: 'a',
+    nodes: [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'orphan', depth: 0 }],
+    edges: [
+      { from: 'a', to: 'b' },
+      { from: 'b', to: 'c' },
+      { from: 'c', to: 'a' }
+    ]
+  })
+  assert.deepEqual(ordered.map(x => [x.node.id, x.depth]), [
+    ['a', 0],
+    ['b', 1],
+    ['c', 2],
+    ['orphan', 0]
+  ])
+
+  const deepMd = renderArtifact({
+    schemaVersion: 1,
+    producer: 'dsh-agent-rsi/replay',
+    action: 'inspect',
+    id: 'a',
+    count: 1,
+    at: 0,
+    events: [{ seq: 0, type: 'turn/start', turn: 1 }],
+    graph: {
+      rootId: 'a',
+      nodes: [
+        { id: 'a', role: 'root', depth: 0, status: 'completed', steps: 1, modelCalls: 1, toolCalls: 0, toolErrors: 0, usage: { inputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 1, reasoningTokens: 0 } },
+        { id: 'b', parentId: 'a', depth: 1, status: 'completed', steps: 1, modelCalls: 1, toolCalls: 0, toolErrors: 0, usage: { inputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 1, reasoningTokens: 0 } },
+        { id: 'c', parentId: 'b', depth: 2, status: 'completed', steps: 1, modelCalls: 1, toolCalls: 0, toolErrors: 0, usage: { inputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 1, reasoningTokens: 0 } }
+      ],
+      edges: [{ from: 'a', to: 'b', kind: 'spawn' }, { from: 'b', to: 'c', kind: 'spawn' }]
+    }
+  }, { format: 'md' }).split('<summary>Raw JSON</summary>')[0]
+  assert.ok(deepMd.includes('\u00a0\u00a0└─ [sub] c'))
 })

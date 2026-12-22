@@ -32,6 +32,102 @@ function normalizeUsage(usage) {
   return out
 }
 
+function finiteOrNull(val) {
+  return Number.isFinite(val) ? val : null
+}
+
+function normalizeTreeNode(node) {
+  const safe = node && typeof node === 'object' ? node : {}
+  return {
+    id: typeof safe.id === 'string' ? safe.id : '',
+    parentId: typeof safe.parentId === 'string' ? safe.parentId : null,
+    depth: finiteOrNull(safe.depth),
+    role: typeof safe.role === 'string' ? safe.role : null,
+    name: typeof safe.name === 'string' ? safe.name : null,
+    label: typeof safe.label === 'string' ? safe.label : null,
+    provider: typeof safe.provider === 'string' ? safe.provider : null,
+    mode: typeof safe.mode === 'string' ? safe.mode : null,
+    local: safe.local === true ? true : safe.local === false ? false : null,
+    hasLog: safe.hasLog === true ? true : safe.hasLog === false ? false : null,
+    status: typeof safe.status === 'string' ? safe.status : 'unknown',
+    statusTone: statusToTone(safe.status),
+    reason: typeof safe.reason === 'string' ? safe.reason : null,
+    stopReason: typeof safe.stopReason === 'string' ? safe.stopReason : null,
+    startTree: typeof safe.startTree === 'string' ? safe.startTree : null,
+    endTree: typeof safe.endTree === 'string' ? safe.endTree : null,
+    concurrentWriters: Boolean(safe.concurrentWriters),
+    steps: finiteOrNull(safe.steps),
+    modelCalls: finiteOrNull(safe.modelCalls),
+    attemptsWithoutMessage: finiteOrNull(safe.attemptsWithoutMessage),
+    toolCalls: finiteOrNull(safe.toolCalls),
+    toolErrors: finiteOrNull(safe.toolErrors),
+    usage: normalizeUsage(safe.usage)
+  }
+}
+
+function normalizeSubagents(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  return {
+    count: finiteOrNull(raw.count),
+    activations: finiteOrNull(raw.activations),
+    maxDepth: finiteOrNull(raw.maxDepth),
+    failed: finiteOrNull(raw.failed),
+    accountingComplete: raw.accountingComplete === true ? true : raw.accountingComplete === false ? false : null,
+    concurrentWriters: Boolean(raw.concurrentWriters),
+    steps: finiteOrNull(raw.steps),
+    modelCalls: finiteOrNull(raw.modelCalls),
+    attemptsWithoutMessage: finiteOrNull(raw.attemptsWithoutMessage),
+    toolCalls: finiteOrNull(raw.toolCalls),
+    toolErrors: finiteOrNull(raw.toolErrors),
+    usage: normalizeUsage(raw.usage),
+    items: Array.isArray(raw.items) ? raw.items.map(normalizeTreeNode) : []
+  }
+}
+
+function normalizeTree(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  return {
+    steps: finiteOrNull(raw.steps),
+    modelCalls: finiteOrNull(raw.modelCalls),
+    attemptsWithoutMessage: finiteOrNull(raw.attemptsWithoutMessage),
+    toolCalls: finiteOrNull(raw.toolCalls),
+    toolErrors: finiteOrNull(raw.toolErrors),
+    usage: normalizeUsage(raw.usage)
+  }
+}
+
+function normalizeGraph(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  return {
+    rootId: typeof raw.rootId === 'string' ? raw.rootId : null,
+    nodes: Array.isArray(raw.nodes) ? raw.nodes.map(normalizeTreeNode) : [],
+    edges: Array.isArray(raw.edges)
+      ? raw.edges
+        .filter(e => e && typeof e === 'object')
+        .map(e => ({
+          from: typeof e.from === 'string' ? e.from : '',
+          to: typeof e.to === 'string' ? e.to : '',
+          kind: typeof e.kind === 'string' ? e.kind : 'spawn',
+          runId: typeof e.runId === 'string' ? e.runId : null,
+          parentSeq: finiteOrNull(e.parentSeq),
+          activationIndex: finiteOrNull(e.activationIndex)
+        }))
+      : []
+  }
+}
+
+function normalizeTreeDelta(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  return {
+    stepsDelta: finiteOrNull(raw.stepsDelta),
+    modelCallsDelta: finiteOrNull(raw.modelCallsDelta),
+    toolCallsDelta: finiteOrNull(raw.toolCallsDelta),
+    toolErrorsDelta: finiteOrNull(raw.toolErrorsDelta),
+    subagentCountDelta: finiteOrNull(raw.subagentCountDelta),
+    usageDelta: normalizeUsage(raw.usageDelta)
+  }
+}
+
 function normalizeWorkspaceDiff(diff) {
   const safe = diff && typeof diff === 'object' ? diff : {}
   const patch = typeof safe.patch === 'string' ? safe.patch : ''
@@ -172,6 +268,7 @@ function normalizeCompare(raw) {
     deltaByName.set(d.name, {
       ...d,
       usageDelta: normalizeUsage(d.usageDelta),
+      treeDelta: normalizeTreeDelta(d.treeDelta),
       changedFilesOnlyInBaseline: Array.isArray(d.changedFilesOnlyInBaseline) ? d.changedFilesOnlyInBaseline : [],
       changedFilesOnlyInVariant: Array.isArray(d.changedFilesOnlyInVariant) ? d.changedFilesOnlyInVariant : [],
       changedFilesInBoth: Array.isArray(d.changedFilesInBoth) ? d.changedFilesInBoth : [],
@@ -186,6 +283,9 @@ function normalizeCompare(raw) {
   const arms = armsRaw.map(arm => ({
     ...arm,
     usage: normalizeUsage(arm.usage),
+    subagents: normalizeSubagents(arm.subagents),
+    tree: normalizeTree(arm.tree),
+    graph: normalizeGraph(arm.graph),
     statusTone: statusToTone(arm.status),
     finalText: typeof arm.finalText === 'string' ? arm.finalText : '',
     workspaceDiff: normalizeWorkspaceDiff(arm.workspaceDiff),
@@ -259,6 +359,8 @@ function normalizeTrace(raw) {
       partial: Boolean(raw.partial),
       eventsRead: raw.eventsRead ?? events.length,
       events,
+      subagents: normalizeSubagents(raw.subagents),
+      graph: normalizeGraph(raw.graph),
       ...hierarchy
     },
     raw
@@ -280,6 +382,9 @@ function normalizeRun(raw) {
     data: {
       ...raw,
       usage: normalizeUsage(raw.usage),
+      subagents: normalizeSubagents(raw.subagents),
+      tree: normalizeTree(raw.tree),
+      graph: normalizeGraph(raw.graph),
       finalText: typeof raw.finalText === 'string' ? raw.finalText : ''
     },
     raw
@@ -287,7 +392,12 @@ function normalizeRun(raw) {
 }
 
 function normalizeRecord(raw) {
-  const missing = Array.isArray(raw.missingCheckpoints) ? raw.missingCheckpoints : []
+  const missing = Array.isArray(raw.missingCheckpoints)
+    ? raw.missingCheckpoints.filter(x => x && typeof x === 'object' && !Array.isArray(x))
+    : []
+  const subagentCheckpoints = Array.isArray(raw.subagentCheckpoints)
+    ? raw.subagentCheckpoints.filter(x => x && typeof x === 'object' && !Array.isArray(x))
+    : []
   const status = raw.status ?? 'unknown'
   return {
     producer: 'replay',
@@ -304,6 +414,7 @@ function normalizeRecord(raw) {
       ...raw,
       finalText: typeof raw.finalText === 'string' ? raw.finalText : '',
       checkpoints: Array.isArray(raw.checkpoints) ? raw.checkpoints : [],
+      subagentCheckpoints,
       missingCheckpoints: missing
     },
     raw

@@ -75,3 +75,57 @@ export function buildReplayCommands(sessionId, seq, { store } = {}) {
     }
   }
 }
+
+export function isMultiAgentData(d) {
+  if (!d || typeof d !== 'object') return false
+  return (d.subagents?.count ?? 0) > 0 ||
+    (d.graph?.nodes?.length ?? 0) > 1 ||
+    (d.graph?.edges?.length ?? 0) > 0 ||
+    d.subagents?.concurrentWriters === true ||
+    d.maxTreeSteps != null ||
+    d.limitScope === 'tree'
+}
+
+export function orderDagNodes(graph) {
+  if (!graph || typeof graph !== 'object' || !Array.isArray(graph.nodes) || !graph.nodes.length) return []
+  const nodeById = new Map()
+  for (const node of graph.nodes) {
+    if (node && typeof node.id === 'string' && !nodeById.has(node.id)) {
+      nodeById.set(node.id, node)
+    }
+  }
+  const childrenByParent = new Map()
+  for (const edge of Array.isArray(graph.edges) ? graph.edges : []) {
+    if (!edge || typeof edge.from !== 'string' || typeof edge.to !== 'string') continue
+    if (!childrenByParent.has(edge.from)) childrenByParent.set(edge.from, [])
+    childrenByParent.get(edge.from).push(edge)
+  }
+  const ordered = []
+  const visited = new Set()
+  const visit = (startId, startDepth) => {
+    const stack = [{ id: startId, depth: startDepth, parentEdge: null }]
+    while (stack.length) {
+      const { id, depth, parentEdge } = stack.pop()
+      if (visited.has(id)) continue
+      const node = nodeById.get(id)
+      if (!node) continue
+      visited.add(id)
+      ordered.push({ node, depth, parentEdge })
+      const children = childrenByParent.get(id) ?? []
+      for (let i = children.length - 1; i >= 0; i--) {
+        const edge = children[i]
+        stack.push({ id: edge.to, depth: depth + 1, parentEdge: edge })
+      }
+    }
+  }
+  if (typeof graph.rootId === 'string' && nodeById.has(graph.rootId)) {
+    visit(graph.rootId, 0)
+  }
+  for (const node of graph.nodes) {
+    if (node && typeof node.id === 'string' && !visited.has(node.id)) {
+      visit(node.id, Number.isFinite(node.depth) && node.depth >= 0 ? node.depth : 0)
+    }
+  }
+  return ordered
+}
+

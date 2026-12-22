@@ -161,3 +161,31 @@ test('regression: CLI handles delayed chunked stdin pipe without EAGAIN', async 
   assert.equal(result.code, 0, result.stderr)
   assert.ok(result.stdout.includes('## Arms & Metrics'))
 })
+
+test('CLI pipes multi-agent replay compare and eval compare JSON into HTML and Markdown', () => {
+  const replayCmp = {
+    schemaVersion: 1,
+    producer: 'dsh-agent-rsi/replay',
+    action: 'compare',
+    parent: 'p-1',
+    at: 1,
+    boundary: 'step/end',
+    arms: [
+      { name: 'base', status: 'completed', steps: 1, modelCalls: 1, toolCalls: 0, toolErrors: 0, usage: { inputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 1, reasoningTokens: 0 }, subagents: { count: 0 }, tree: { steps: 1, modelCalls: 1, toolCalls: 0, toolErrors: 0, usage: { inputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 1, reasoningTokens: 0 } } },
+      { name: 'multi', status: 'completed', steps: 2, modelCalls: 2, toolCalls: 1, toolErrors: 0, usage: { inputTokens: 5, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 3, reasoningTokens: 1 }, subagents: { count: 1, activations: 1, maxDepth: 1, failed: 0, accountingComplete: true, concurrentWriters: false, items: [{ id: 'sub-a', parentId: 'multi', depth: 1, status: 'completed', hasLog: true, steps: 1, modelCalls: 1, toolCalls: 0, toolErrors: 0, usage: { inputTokens: 2, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 1, reasoningTokens: 1 } }] }, tree: { steps: 3, modelCalls: 3, toolCalls: 1, toolErrors: 0, usage: { inputTokens: 7, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 4, reasoningTokens: 2 } }, graph: { rootId: 'multi', nodes: [{ id: 'multi', role: 'root', depth: 0, status: 'completed', steps: 2, modelCalls: 2, toolCalls: 1, toolErrors: 0, usage: { inputTokens: 5, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 3, reasoningTokens: 1 } }, { id: 'sub-a', parentId: 'multi', depth: 1, status: 'completed', hasLog: true, steps: 1, modelCalls: 1, toolCalls: 0, toolErrors: 0, usage: { inputTokens: 2, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 1, reasoningTokens: 1 } }], edges: [{ from: 'multi', to: 'sub-a', kind: 'spawn', parentSeq: 1, activationIndex: 0 }] } }
+    ],
+    comparison: {
+      baseline: 'base',
+      deltas: [{ name: 'multi', treeDelta: { stepsDelta: 2, modelCallsDelta: 2, toolCallsDelta: 1, toolErrorsDelta: 0, subagentCountDelta: 1, usageDelta: { inputTokens: 6, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 3, reasoningTokens: 2 } } }]
+    }
+  }
+  const html = runCli(['--format', 'html'], { input: JSON.stringify(replayCmp) })
+  assert.equal(html.status, 0, html.stderr)
+  assert.ok(html.stdout.includes('Full-Tree Metrics &amp; Deltas'))
+  assert.ok(html.stdout.includes('sub-a'))
+
+  const md = runCli(['--format', 'md'], { input: JSON.stringify(replayCmp) })
+  assert.equal(md.status, 0, md.stderr)
+  assert.ok(md.stdout.includes('## Full-Tree Metrics & Deltas'))
+  assert.ok(md.stdout.includes('sub-a'))
+})

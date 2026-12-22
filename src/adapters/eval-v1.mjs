@@ -60,13 +60,28 @@ function normalizeResourceDeltas(rd) {
   for (const field of TOKEN_FIELDS) {
     usage[field] = Number.isFinite(usageRaw[field]) ? usageRaw[field] : null
   }
+  const treeRaw = safe.tree && typeof safe.tree === 'object' && !Array.isArray(safe.tree) ? safe.tree : null
+  const tree = treeRaw
+    ? {
+        steps: Number.isFinite(treeRaw.steps) ? treeRaw.steps : null,
+        modelCalls: Number.isFinite(treeRaw.modelCalls) ? treeRaw.modelCalls : null,
+        toolCalls: Number.isFinite(treeRaw.toolCalls) ? treeRaw.toolCalls : null,
+        toolErrors: Number.isFinite(treeRaw.toolErrors) ? treeRaw.toolErrors : null,
+        usage: Object.fromEntries(TOKEN_FIELDS.map(field => [
+          field,
+          Number.isFinite(treeRaw.usage?.[field]) ? treeRaw.usage[field] : null
+        ]))
+      }
+    : null
   return {
     steps: Number.isFinite(safe.steps) ? safe.steps : null,
     modelCalls: Number.isFinite(safe.modelCalls) ? safe.modelCalls : null,
     toolCalls: Number.isFinite(safe.toolCalls) ? safe.toolCalls : null,
     toolErrors: Number.isFinite(safe.toolErrors) ? safe.toolErrors : null,
     durationMs: Number.isFinite(safe.durationMs) ? safe.durationMs : null,
-    usage
+    usage,
+    subagentCount: Number.isFinite(safe.subagentCount) ? safe.subagentCount : null,
+    tree
   }
 }
 
