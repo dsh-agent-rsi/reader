@@ -24,5 +24,7 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Run tests
-        run: npm test
+      - name: Build DSH client bundle and run tests
+        run: |
+          npm run build:client
+          npm test

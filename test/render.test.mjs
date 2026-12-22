@@ -214,3 +214,49 @@ test('regression: buildReplayCommands preserves --store with Bash and PowerShell
   const md = renderArtifact(inspectDoc, { format: 'md' })
   assert.ok(md.includes("--store '/data/user'\\''s replay-store'"))
 })
+
+test('eval-v1 HTML and Markdown render validate, evaluate, compare, and error with strict escaping', () => {
+  const xss = '</script><img src=x onerror=alert(1)>'
+  const evalCmp = JSON.parse(loadFixture('eval-compare.eval.json'))
+  evalCmp.verdict.explain = xss
+  evalCmp.arms[0].evaluators[0].evidence.stdoutTail = `fail\n\`\`\`sh\necho hi\n\`\`\`\n${xss}`
+
+  const cmpHtml = renderArtifact(evalCmp, { format: 'html' })
+  assert.ok(cmpHtml.includes('Treatment Comparisons'))
+  assert.ok(cmpHtml.includes('Resource Deltas'))
+  assert.ok(cmpHtml.includes('improved_to_pass'))
+  assert.ok(cmpHtml.includes('incomparable'))
+  assert.ok(cmpHtml.includes('N/A'))
+  assert.ok(!cmpHtml.includes('<img src=x onerror=alert(1)>'))
+  assert.ok(cmpHtml.includes('Content-Security-Policy'))
+  const scriptMatch = cmpHtml.match(/<script>([\s\S]*?)<\/script>/)
+  assert.ok(scriptMatch)
+  assert.doesNotThrow(() => new Function(scriptMatch[1]))
+
+  const cmpMd = renderArtifact(evalCmp, { format: 'md' })
+  assert.ok(cmpMd.startsWith('# DSH Eval · eval-compare'))
+  assert.ok(cmpMd.includes('## Treatment Comparisons'))
+  assert.ok(cmpMd.includes('## Resource Deltas'))
+  assert.ok(cmpMd.includes('````text\n'))
+
+  const evalEval = loadFixture('eval-evaluate.eval.json')
+  assert.ok(renderArtifact(evalEval, { format: 'html' }).includes('unit-tests'))
+  assert.ok(renderArtifact(evalEval, { format: 'md' }).startsWith('# DSH Eval · eval-evaluate'))
+
+  const evalValidate = {
+    schemaVersion: 1,
+    producer: 'dsh-agent-rsi/eval',
+    action: 'validate',
+    task: 'demo',
+    valid: true,
+    evaluatorCount: 1,
+    evaluators: [{ id: 'judge', type: 'external', required: false, scope: 'pairwise' }],
+    provenance: { specHash: 'sha256:123', specPath: 'eval.yaml' }
+  }
+  assert.ok(renderArtifact(evalValidate, { format: 'html' }).includes('Evaluation Spec Validation'))
+  assert.ok(renderArtifact(evalValidate, { format: 'md' }).startsWith('# DSH Eval · eval-validate'))
+
+  const evalErr = { schemaVersion: 1, producer: 'dsh-agent-rsi/eval', error: { message: 'spec invalid' } }
+  assert.ok(renderArtifact(evalErr, { format: 'html' }).includes('Eval Error'))
+  assert.ok(renderArtifact(evalErr, { format: 'md' }).startsWith('# DSH Eval · error'))
+})

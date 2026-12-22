@@ -223,7 +223,7 @@ test('regression: partial mid-step replay preserves exact seq order', () => {
   assert.deepEqual(flattened.map(e => e.seq), events.map(e => e.seq))
 })
 
-test('regression: rejects eval compare/evaluate/validate reports and honors producer guard', () => {
+test('regression: recognizes eval v1 validate/evaluate/compare/error without confusing them with replay', () => {
   const evalCompareFail = {
     schemaVersion: 1,
     action: 'compare',
@@ -234,16 +234,53 @@ test('regression: rejects eval compare/evaluate/validate reports and honors prod
     comparisons: [{ name: 'cand-1', admissionVerdict: { status: 'fail', score: null, explain: 'failed' } }],
     provenance: { specHash: 'abc', parent: 'p1', armCount: 2, durationMs: 100 }
   }
-  assert.throws(
-    () => detectArtifact(evalCompareFail),
-    err => err instanceof ReaderError && err.code === 'UNSUPPORTED_ARTIFACT'
-  )
+  const parsedEvalFail = detectArtifact(evalCompareFail)
+  assert.equal(parsedEvalFail.producer, 'eval')
+  assert.equal(parsedEvalFail.kind, 'eval-compare')
+  assert.equal(parsedEvalFail.status, 'fail')
+  assert.equal(parsedEvalFail.statusTone, 'error')
+
+  const evalFixture = detectArtifact(parseArtifactJson(loadFixture('eval-compare.eval.json')))
+  assert.equal(evalFixture.producer, 'eval')
+  assert.equal(evalFixture.kind, 'eval-compare')
+  assert.equal(evalFixture.status, 'pass')
+  assert.equal(evalFixture.data.comparisons[0].resourceDeltas.usage.inputTokens, null)
+  assert.equal(evalFixture.data.comparisons[1].resourceDeltas.usage.outputTokens, 120)
+  assert.equal(evalFixture.data.comparisons[1].resourceDeltas.usage.reasoningTokens, 80)
+
+  const evalEval = detectArtifact(parseArtifactJson(loadFixture('eval-evaluate.eval.json')))
+  assert.equal(evalEval.producer, 'eval')
+  assert.equal(evalEval.kind, 'eval-evaluate')
+  assert.equal(evalEval.status, 'fail')
+  assert.equal(evalEval.data.verdict.score, 0.5)
+
+  const evalValidate = detectArtifact({
+    schemaVersion: 1,
+    producer: 'dsh-agent-rsi/eval',
+    action: 'validate',
+    task: 't',
+    valid: true,
+    evaluatorCount: 1,
+    evaluators: [{ id: 'st', type: 'metric', required: true }]
+  })
+  assert.equal(evalValidate.producer, 'eval')
+  assert.equal(evalValidate.kind, 'eval-validate')
+  assert.equal(evalValidate.statusTone, 'ok')
+
+  const evalErr = detectArtifact({
+    schemaVersion: 1,
+    producer: 'dsh-agent-rsi/eval',
+    error: { message: 'bad spec' }
+  })
+  assert.equal(evalErr.producer, 'eval')
+  assert.equal(evalErr.kind, 'error')
+  assert.equal(evalErr.data.message, 'bad spec')
 
   for (const doc of [
-    { schemaVersion: 1, action: 'evaluate', task: 't', verdict: { status: 'fail' }, evaluators: [] },
-    { schemaVersion: 1, action: 'validate', task: 't', valid: true, evaluatorCount: 1, evaluators: [] },
     { ...JSON.parse(loadFixture('compare.replay.json')), producer: 'dsh-agent-rsi/eval' },
-    { schemaVersion: 1, action: 'compare' }
+    { ...JSON.parse(loadFixture('eval-compare.eval.json')), producer: 'dsh-agent-rsi/replay' },
+    { schemaVersion: 1, action: 'compare' },
+    { schemaVersion: 1, action: 'evaluate', task: 't' }
   ]) {
     assert.throws(
       () => detectArtifact(doc),
@@ -255,6 +292,7 @@ test('regression: rejects eval compare/evaluate/validate reports and honors prod
     ...JSON.parse(loadFixture('compare.replay.json')),
     producer: 'dsh-agent-rsi/replay'
   })
+  assert.equal(withReplayProducer.producer, 'replay')
   assert.equal(withReplayProducer.kind, 'compare')
   assert.equal(withReplayProducer.status, 'completed')
 })

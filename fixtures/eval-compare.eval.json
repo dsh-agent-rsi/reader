@@ -1,0 +1,136 @@
+{
+  "schemaVersion": 1,
+  "producer": "dsh-agent-rsi/eval",
+  "action": "compare",
+  "task": "fix-empty-greet",
+  "baseline": "baseline-1",
+  "verdict": {
+    "status": "pass",
+    "score": null,
+    "explain": "1/2 treatment arm(s) passed admission gates."
+  },
+  "arms": [
+    {
+      "name": "baseline-1",
+      "resultId": "session-arm-b1",
+      "resultStatus": "completed",
+      "verdict": { "status": "fail", "score": 0, "explain": "unit-tests failed." },
+      "evaluators": [
+        {
+          "id": "unit-tests",
+          "type": "command",
+          "required": true,
+          "durationMs": 380,
+          "verdict": { "status": "fail", "score": 0, "explain": "Exit code 1." },
+          "evidence": { "exitCode": 1, "stdoutTail": "1 test failed\n" }
+        }
+      ]
+    },
+    {
+      "name": "concise-1",
+      "resultId": "session-arm-c1",
+      "resultStatus": "completed",
+      "verdict": { "status": "pass", "score": 1, "explain": "All required gates passed." },
+      "evaluators": [
+        {
+          "id": "unit-tests",
+          "type": "command",
+          "required": true,
+          "durationMs": 340,
+          "verdict": { "status": "pass", "score": 1, "explain": "Exit code 0." },
+          "evidence": { "exitCode": 0, "stdoutTail": "1 test passed\n" }
+        }
+      ]
+    },
+    {
+      "name": "verbose-1",
+      "resultId": "session-arm-v1",
+      "resultStatus": "step_limit",
+      "verdict": { "status": "inconclusive", "score": null, "explain": "Required gate skipped." },
+      "evaluators": [
+        {
+          "id": "unit-tests",
+          "type": "command",
+          "required": true,
+          "durationMs": 0,
+          "verdict": { "status": "skipped", "score": null, "explain": "Skipped due to run_if_status." },
+          "evidence": { "status": "step_limit" }
+        }
+      ]
+    }
+  ],
+  "comparisons": [
+    {
+      "name": "concise-1",
+      "singleVerdict": { "status": "pass", "score": 1, "explain": "All required gates passed." },
+      "pairwiseVerdict": { "status": "pass", "score": 0.9, "explain": "Prefers concise-1." },
+      "admissionVerdict": { "status": "pass", "score": null, "explain": "Admitted." },
+      "gateChange": "improved_to_pass",
+      "evaluatorDeltas": [
+        { "id": "unit-tests", "baselineStatus": "fail", "treatmentStatus": "pass", "scoreDelta": 1 }
+      ],
+      "resourceDeltas": {
+        "steps": -1,
+        "modelCalls": 0,
+        "toolCalls": 0,
+        "toolErrors": 0,
+        "durationMs": -650,
+        "usage": {
+          "inputTokens": null,
+          "cacheReadTokens": null,
+          "cacheWriteTokens": null,
+          "outputTokens": 20,
+          "reasoningTokens": -15
+        }
+      },
+      "pareto": {
+        "relation": "dominates",
+        "observedRelation": "dominates"
+      },
+      "pairwise": [
+        {
+          "id": "ab-judge",
+          "type": "external",
+          "required": true,
+          "durationMs": 1240,
+          "verdict": { "status": "pass", "score": 0.9, "explain": "Cleaner diff and handles whitespace." },
+          "evidence": { "winner": "treatment", "winnerConsistent": true, "statusConsistent": true, "scoreDelta": 0.05 }
+        }
+      ]
+    },
+    {
+      "name": "verbose-1",
+      "singleVerdict": { "status": "inconclusive", "score": null, "explain": "Skipped." },
+      "pairwiseVerdict": null,
+      "admissionVerdict": { "status": "inconclusive", "score": null, "explain": "Inconclusive." },
+      "gateChange": "error_or_inconclusive",
+      "evaluatorDeltas": [],
+      "resourceDeltas": {
+        "steps": 1,
+        "modelCalls": 2,
+        "toolCalls": 1,
+        "toolErrors": 1,
+        "durationMs": 1500,
+        "usage": {
+          "inputTokens": 300,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "outputTokens": 120,
+          "reasoningTokens": 80
+        }
+      },
+      "pareto": {
+        "relation": "incomparable",
+        "observedRelation": "equal"
+      },
+      "pairwise": []
+    }
+  ],
+  "provenance": {
+    "specHash": "sha256:aaaabbbbccccddddeeeeffff1111222233334444555566667777888899990000",
+    "specPath": "eval/greet.yaml",
+    "parent": "session-parent-demo",
+    "armCount": 3,
+    "durationMs": 1960
+  }
+}

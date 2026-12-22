@@ -1,0 +1,3 @@
+- insert:
+    - id: dsh-rsi-reader
+      name: '@dsh-agent-rsi/reader'

@@ -1,14 +1,19 @@
 import { ReaderError, defaultAdapters, detectArtifact, parseArtifactJson } from './detect.mjs'
+import { evalV1Adapter } from './adapters/eval-v1.mjs'
 import { replayV1Adapter } from './adapters/replay-v1.mjs'
 import { computeLineDiff, parseUnifiedDiff } from './diff.mjs'
 import { renderHtml } from './render-html.mjs'
 import { renderMarkdown } from './render-md.mjs'
+
+// No-op Host companion so DSH can mount @dsh-agent-rsi/reader and serve its browser client bundle.
+export function apply() {}
 
 export {
   ReaderError,
   defaultAdapters,
   detectArtifact,
   parseArtifactJson,
+  evalV1Adapter,
   replayV1Adapter,
   computeLineDiff,
   parseUnifiedDiff,

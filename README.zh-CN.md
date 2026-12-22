@@ -7,9 +7,21 @@
 - **零运行时依赖**：Node.js `>= 22` 纯 ESM，`src/` 核心不依赖任何 `node:*` 内置模块。
 - **严格只读**：永不调用 `dsh` / `git`，永不直接读取 `$DSH_HOME`，不发起任何网络请求。
 - **一核三入口**：
-  1. **CLI（`dsh-reader` / `dsh-rsi-reader`）**：文件或管道输入，输出离线单文件 HTML 或 Markdown（**M1 已完成**）。
-  2. **静态网页**：可挂 GitHub Pages，拖入本地 JSON 即可浏览（**M2 规划中**）。
-  3. **DSH Web/Desktop 插件**：右侧栏 / 浮窗查看器，以 `<iframe sandbox="allow-scripts" srcdoc="...">` 沙箱渲染 `*.replay.json` / `*.eval.json` 与 `/view <file>`（**M2 规划中**）。
+  1. **CLI（`dsh-reader` / `dsh-rsi-reader`）**：文件或管道输入，输出离线单文件 HTML 或 Markdown（**已完成**）。
+  2. **DSH Web/Desktop 插件**：右侧栏 / 浮窗查看器，以 `<iframe sandbox="allow-scripts" srcdoc="...">` 沙箱渲染 `*.replay.json` / `*.eval.json` 并提供引导页拖入/粘贴任意 `.json`（**已完成**）。
+  3. **静态网页**：可挂 GitHub Pages，拖入本地 JSON 即可浏览（**规划中**）。
+
+## 作为 DSH Web/Desktop 插件安装
+
+```bash
+dsh plugin --profile web add @dsh-agent-rsi/reader
+# 或从 GitHub 安装：
+dsh plugin --profile web add github:dsh-agent-rsi/reader
+```
+
+- 仅自动认领会话工作区内的 `*.replay.json` 与 `*.eval.json`（绝不劫持 `package.json`、`tsconfig.json` 或普通 `*.json`）。
+- 可从右侧栏引导页的 **DSH Reader** 卡片打开，拖拽、选择或粘贴**任意** `.json` 报告。
+- 通过 `<iframe sandbox="allow-scripts" srcdoc="...">`（**严格省略 `allow-same-origin`**）强隔离渲染，与 DSH 宿主完全解耦。
 
 ## 使用方式（CLI）
 
@@ -17,8 +29,9 @@
 # 从 dsh-replay 管道直接生成离线单文件 HTML 报告
 dsh-replay compare --id "$ID" --event "$CUT" --name concise --inject "简洁回答。" | dsh-reader --out compare.html
 
-# 读取 JSON 文件并输出 Markdown 摘要（根据 .md 后缀自动推断格式）
+# 读取 replay / eval JSON 文件并输出 Markdown 摘要（根据 .md 后缀自动推断格式）
 dsh-reader fixtures/compare.replay.json --out compare.md
+dsh-reader fixtures/eval-compare.eval.json --out eval.md
 
 # 通过 stdin 输出 Markdown 到 stdout（适合粘贴到 PR / Issue）
 dsh-replay inspect --id "$ID" --text | dsh-reader --format md
@@ -31,7 +44,9 @@ dsh-reader fixtures/inspect.replay.json --title "会话排查记录" --out trace
 
 输出安全：始终拒绝覆盖输入文件本身（含符号链接/硬链接，即使传 `--force`）；目标 `--out` 已存在时须显式传 `--force` / `-f`；写入采用同目录临时文件 + 原子替换。
 
-## 支持的 `replay` v1 产物
+## 支持的产物
+
+### `dsh-agent-rsi/replay`（v1）
 
 | `action` | 视图 |
 | --- | --- |
@@ -42,6 +57,15 @@ dsh-reader fixtures/inspect.replay.json --title "会话排查记录" --out trace
 | `fork` | 子会话信息、快照元数据、`notRestored` 边界提示（`modelCalls: 0`） |
 | `recorder` | 生成的 patch 路径、`store` 与 `root` |
 | error envelope | 醒目错误卡片（`schemaVersion: 1`，`error.message`） |
+
+### `dsh-agent-rsi/eval`（v1）
+
+| `action` | 视图 |
+| --- | --- |
+| `compare` | 顶层判定横幅、溯源信息、各臂判定表、候选对比矩阵（`single` / `pairwise` / `admission` / `gateChange` / `pareto`）、`resourceDeltas` 表（Token 五列独立、`null` 显示 `N/A`）及可折叠评测器/Pairwise 证据 |
+| `evaluate` | 顶层判定横幅、溯源信息与评测器详情表（可展开 `evidence` / `stdoutTail` / `stderrTail`） |
+| `validate` | 评测规范校验摘要与评测器列表 |
+| error envelope | Eval 错误卡片（`producer: "dsh-agent-rsi/eval"`，`error.message`） |
 
 所有视图底部均附带默认折叠的「原始 JSON」抽屉。
 

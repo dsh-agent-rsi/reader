@@ -5,7 +5,24 @@
   "type": "module",
   "main": "./src/index.mjs",
   "exports": {
-    ".": "./src/index.mjs"
+    ".": "./src/index.mjs",
+    "./client": "./lib/client.js"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-api-gateway",
+        "@deepseek-ai/dsh-api-workspace-files",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-sidebar-right",
+        "@deepseek-ai/dsh-client-ui-session",
+        "@deepseek-ai/dsh-api-remotes"
+      ]
+    }
   },
   "bin": {
     "dsh-reader": "bin/cli.mjs",
@@ -14,12 +31,17 @@
   "files": [
     "bin/",
     "src/",
+    "dsh/",
+    "lib/client.js",
+    "cordis.patch.yml",
+    "scripts/",
     "LICENSE",
     "README.md",
     "README.zh-CN.md",
     "DESIGN.md"
   ],
   "scripts": {
+    "build:client": "node scripts/build-dsh-client.mjs",
     "test": "node --test test/*.test.mjs"
   },
   "engines": {

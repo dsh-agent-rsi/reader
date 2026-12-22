@@ -12,8 +12,9 @@ import {
 
 function heading(artifact, title) {
   if (title) return `# ${title}`
+  const prefix = artifact.producer === 'eval' ? 'DSH Eval' : 'DSH Replay'
   const idPart = artifact.sessionId ? ` · ${artifact.sessionId}` : ''
-  return `# DSH Replay · ${artifact.kind}${idPart}`
+  return `# ${prefix} · ${artifact.kind}${idPart}`
 }
 
 function renderNotRestoredMd(notRestored) {
@@ -309,6 +310,130 @@ function renderErrorMd(artifact, title) {
   ].join('\n') + '\n'
 }
 
+function renderEvalEvaluatorsMd(evaluators) {
+  if (!evaluators.length) return ['_No evaluators._', '']
+  const lines = [
+    '| Evaluator | Type | Required | Status | Score | Duration | Explain |',
+    '| --- | --- | --- | --- | --- | --- | --- |'
+  ]
+  for (const ev of evaluators) {
+    const score = ev.verdict.score === null ? 'N/A' : String(ev.verdict.score)
+    lines.push(`| ${mdCell(ev.id)} | ${mdCell(ev.type)} | ${ev.required ? 'yes' : 'no'} | ${mdCell(ev.verdict.status)} | ${mdCell(score)} | ${mdCell(formatMs(ev.durationMs))} | ${mdCell(ev.verdict.explain)} |`)
+  }
+  lines.push('')
+  for (const ev of evaluators) {
+    if (ev.evidence && Object.keys(ev.evidence).length) {
+      lines.push('<details>', `<summary>Evidence: ${escapeHtml(ev.id)}</summary>`, '')
+      if (typeof ev.evidence.stdoutTail === 'string' && ev.evidence.stdoutTail) {
+        lines.push('**stdoutTail:**', '', mdFence(ev.evidence.stdoutTail, 'text'), '')
+      }
+      if (typeof ev.evidence.stderrTail === 'string' && ev.evidence.stderrTail) {
+        lines.push('**stderrTail:**', '', mdFence(ev.evidence.stderrTail, 'text'), '')
+      }
+      lines.push(mdFence(JSON.stringify(ev.evidence, null, 2), 'json'), '', '</details>', '')
+    }
+  }
+  return lines
+}
+
+function renderEvalValidateMd(artifact, title) {
+  const d = artifact.data
+  const lines = [heading(artifact, title), '']
+  lines.push('| Field | Value |', '| --- | --- |')
+  lines.push(`| task | ${mdCell(d.task)} |`)
+  lines.push(`| valid | ${d.valid ? 'true' : 'false'} |`)
+  lines.push(`| evaluatorCount | ${mdCell(d.evaluatorCount)} |`)
+  lines.push(`| specHash | ${mdCell(d.provenance?.specHash)} |`)
+  lines.push(`| specPath | ${mdCell(d.provenance?.specPath)} |`)
+  lines.push('', '## Evaluators', '')
+  if (d.evaluators.length) {
+    lines.push('| ID | Type | Required | Scope |', '| --- | --- | --- | --- |')
+    for (const e of d.evaluators) {
+      lines.push(`| ${mdCell(e.id)} | ${mdCell(e.type)} | ${e.required ? 'yes' : 'no'} | ${mdCell(e.scope)} |`)
+    }
+  } else {
+    lines.push('_No evaluators._')
+  }
+  lines.push('', renderRawJsonDetails(artifact.raw))
+  return lines.join('\n') + '\n'
+}
+
+function renderEvalEvaluateMd(artifact, title) {
+  const d = artifact.data
+  const scoreStr = d.verdict.score === null ? 'N/A' : String(d.verdict.score)
+  const lines = [heading(artifact, title), '']
+  lines.push(`> **Verdict:** \`${d.verdict.status}\` · **Score:** ${scoreStr}${d.verdict.explain ? ` — ${d.verdict.explain.replace(/\r\n|\r|\n/g, ' ')}` : ''}`, '')
+  lines.push('| Field | Value |', '| --- | --- |')
+  lines.push(`| task | ${mdCell(d.task)} |`)
+  lines.push(`| resultId | ${mdCell(d.provenance?.resultId)} |`)
+  lines.push(`| resultStatus | ${mdCell(d.provenance?.resultStatus)} |`)
+  lines.push(`| durationMs | ${mdCell(formatMs(d.provenance?.durationMs))} |`)
+  lines.push(`| specHash | ${mdCell(d.provenance?.specHash)} |`)
+  lines.push(`| specPath | ${mdCell(d.provenance?.specPath)} |`)
+  lines.push('', '## Evaluators', '', ...renderEvalEvaluatorsMd(d.evaluators))
+  lines.push(renderRawJsonDetails(artifact.raw))
+  return lines.join('\n') + '\n'
+}
+
+function renderEvalCompareMd(artifact, title) {
+  const d = artifact.data
+  const scoreStr = d.verdict.score === null ? 'N/A' : String(d.verdict.score)
+  const lines = [heading(artifact, title), '']
+  lines.push(`> **Verdict:** \`${d.verdict.status}\` · **Score:** ${scoreStr}${d.verdict.explain ? ` — ${d.verdict.explain.replace(/\r\n|\r|\n/g, ' ')}` : ''}`, '')
+  lines.push('| Field | Value |', '| --- | --- |')
+  lines.push(`| task | ${mdCell(d.task)} |`)
+  lines.push(`| baseline | ${mdCell(d.baseline)} |`)
+  lines.push(`| parent | ${mdCell(d.provenance?.parent)} |`)
+  lines.push(`| armCount | ${mdCell(d.provenance?.armCount)} |`)
+  lines.push(`| durationMs | ${mdCell(formatMs(d.provenance?.durationMs))} |`)
+  lines.push(`| specHash | ${mdCell(d.provenance?.specHash)} |`)
+  lines.push(`| specPath | ${mdCell(d.provenance?.specPath)} |`)
+  lines.push('')
+
+  lines.push('## Arms Verdicts', '')
+  lines.push('| Arm | Result ID | Result Status | Verdict | Score | Explain |', '| --- | --- | --- | --- | --- | --- |')
+  for (const arm of d.arms) {
+    const label = arm.name === d.baseline ? `${arm.name} (baseline)` : arm.name
+    const sc = arm.verdict.score === null ? 'N/A' : String(arm.verdict.score)
+    lines.push(`| ${mdCell(label)} | ${mdCell(arm.resultId)} | ${mdCell(arm.resultStatus)} | ${mdCell(arm.verdict.status)} | ${mdCell(sc)} | ${mdCell(arm.verdict.explain)} |`)
+  }
+  lines.push('')
+
+  if (d.comparisons.length) {
+    lines.push('## Treatment Comparisons', '')
+    lines.push('| Treatment | Single | Pairwise | Admission | Gate Change | Pareto | Observed Pareto |', '| --- | --- | --- | --- | --- | --- | --- |')
+    for (const cmp of d.comparisons) {
+      lines.push(`| ${mdCell(cmp.name)} | ${mdCell(cmp.singleVerdict?.status)} | ${mdCell(cmp.pairwiseVerdict?.status)} | ${mdCell(cmp.admissionVerdict?.status)} | ${mdCell(cmp.gateChange)} | ${mdCell(cmp.pareto?.relation)} | ${mdCell(cmp.pareto?.observedRelation)} |`)
+    }
+    lines.push('')
+
+    lines.push('## Resource Deltas (treatment - baseline)', '')
+    lines.push('> Token fields are kept strictly separate (`reasoning` is never added to `output`). `N/A` indicates non-finite or missing counts.', '')
+    lines.push(`| Treatment | Steps | Model Calls | Tool Calls | Tool Errors | Duration | ${TOKEN_FIELDS.map(f => TOKEN_LABELS[f]).join(' | ')} |`)
+    lines.push(`| --- | --- | --- | --- | --- | --- | ${TOKEN_FIELDS.map(() => '---').join(' | ')} |`)
+    for (const cmp of d.comparisons) {
+      const rd = cmp.resourceDeltas
+      lines.push(`| ${mdCell(cmp.name)} | ${mdCell(formatSignedDelta(rd.steps))} | ${mdCell(formatSignedDelta(rd.modelCalls))} | ${mdCell(formatSignedDelta(rd.toolCalls))} | ${mdCell(formatSignedDelta(rd.toolErrors))} | ${mdCell(formatSignedDelta(rd.durationMs, { unit: ' ms' }))} | ${TOKEN_FIELDS.map(f => mdCell(formatSignedDelta(rd.usage[f]))).join(' | ')} |`)
+    }
+    lines.push('')
+
+    for (const cmp of d.comparisons) {
+      if (cmp.pairwise.length) {
+        lines.push(`### Pairwise: ${cmp.name}`, '', ...renderEvalEvaluatorsMd(cmp.pairwise))
+      }
+    }
+  }
+
+  for (const arm of d.arms) {
+    if (arm.evaluators.length) {
+      lines.push('<details>', `<summary>Evaluators: ${escapeHtml(arm.name)}</summary>`, '', ...renderEvalEvaluatorsMd(arm.evaluators), '</details>', '')
+    }
+  }
+
+  lines.push(renderRawJsonDetails(artifact.raw))
+  return lines.join('\n') + '\n'
+}
+
 export function renderMarkdown(artifact, { title } = {}) {
   switch (artifact.kind) {
     case 'compare': return renderCompareMd(artifact, title)
@@ -318,6 +443,9 @@ export function renderMarkdown(artifact, { title } = {}) {
     case 'record': return renderRecordMd(artifact, title)
     case 'fork': return renderForkMd(artifact, title)
     case 'recorder': return renderRecorderMd(artifact, title)
+    case 'eval-validate': return renderEvalValidateMd(artifact, title)
+    case 'eval-evaluate': return renderEvalEvaluateMd(artifact, title)
+    case 'eval-compare': return renderEvalCompareMd(artifact, title)
     case 'error': return renderErrorMd(artifact, title)
     default:
       throw new Error(`Unsupported artifact kind: ${String(artifact.kind)}`)

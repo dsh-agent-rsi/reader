@@ -1,3 +1,4 @@
+import { evalV1Adapter } from './adapters/eval-v1.mjs'
 import { replayV1Adapter } from './adapters/replay-v1.mjs'
 
 export class ReaderError extends Error {
@@ -8,8 +9,7 @@ export class ReaderError extends Error {
   }
 }
 
-// Reserve space for future adapters (e.g. eval-v1.mjs) without guessing schemas.
-export const defaultAdapters = Object.freeze([replayV1Adapter])
+export const defaultAdapters = Object.freeze([replayV1Adapter, evalV1Adapter])
 
 export function parseArtifactJson(rawText) {
   if (typeof rawText !== 'string') {
@@ -37,10 +37,11 @@ export function detectArtifact(doc, { adapters = defaultAdapters } = {}) {
       return adapter.normalize(doc)
     }
   }
+  const producer = doc.producer === undefined ? 'missing' : String(doc.producer)
   const schema = doc.schemaVersion === undefined ? 'missing' : String(doc.schemaVersion)
   const action = doc.action === undefined ? 'missing' : String(doc.action)
   throw new ReaderError(
     'UNSUPPORTED_ARTIFACT',
-    `Unsupported artifact format (schemaVersion=${schema}, action=${action}). Supported: replay schemaVersion=1.`
+    `Unsupported artifact format (producer=${producer}, schemaVersion=${schema}, action=${action}). Supported: replay/eval schemaVersion=1.`
   )
 }

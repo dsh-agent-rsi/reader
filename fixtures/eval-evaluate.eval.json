@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "producer": "dsh-agent-rsi/eval",
+  "action": "evaluate",
+  "task": "fix-empty-greet",
+  "verdict": {
+    "status": "fail",
+    "score": 0.5,
+    "explain": "1/2 required gate(s) failed: unit-tests."
+  },
+  "evaluators": [
+    {
+      "id": "status-completed",
+      "type": "metric",
+      "required": true,
+      "durationMs": 1,
+      "verdict": {
+        "status": "pass",
+        "score": 1,
+        "explain": "status === 'completed'"
+      },
+      "evidence": { "field": "status", "actual": "completed", "expected": "completed" }
+    },
+    {
+      "id": "unit-tests",
+      "type": "command",
+      "required": true,
+      "durationMs": 420,
+      "verdict": {
+        "status": "fail",
+        "score": 0,
+        "explain": "Command exited with code 1 (expected 0)."
+      },
+      "evidence": {
+        "exitCode": 1,
+        "stdoutTail": "AssertionError: expected 'Hello,    ' to equal 'Hello, world'\n",
+        "stderrTail": ""
+      }
+    }
+  ],
+  "provenance": {
+    "specHash": "sha256:aaaabbbbccccddddeeeeffff1111222233334444555566667777888899990000",
+    "specPath": "eval/greet.yaml",
+    "resultId": "session-arm-b1",
+    "resultStatus": "completed",
+    "durationMs": 421
+  }
+}

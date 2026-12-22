@@ -1151,8 +1151,194 @@ function renderRecorderHtml(artifact) {
   ].join('\n')
 }
 
+function renderEvalVerdictBanner(verdict) {
+  const tone = verdict.tone === 'ok' ? 'ok' : verdict.tone === 'error' ? 'error' : 'warn'
+  const scoreHtml = verdict.score === null
+    ? '<span class="na">N/A</span>'
+    : `<strong>${escapeHtml(verdict.score)}</strong>`
+  const explainHtml = verdict.explain
+    ? `<div style="margin-top:4px">${escapeHtml(verdict.explain)}</div>`
+    : ''
+  const cls = tone === 'ok' ? 'banner' : `banner ${tone}`
+  const style = tone === 'ok' ? ' style="background:var(--ok-bg);color:var(--ok);border-color:color-mix(in srgb,var(--ok) 35%,transparent)"' : ''
+  return `<div class="${cls}"${style}><strong>Verdict:</strong> ${renderBadge(verdict.status, verdict.tone)} &nbsp; <strong>Score:</strong> ${scoreHtml}${explainHtml}</div>`
+}
+
+function renderEvalEvaluatorsTable(evaluators) {
+  if (!evaluators.length) return '<p class="muted">No evaluators.</p>'
+  const rows = evaluators.map(ev => {
+    const scoreHtml = ev.verdict.score === null ? '<span class="na">N/A</span>' : escapeHtml(ev.verdict.score)
+    let evBlock = ''
+    if (ev.evidence && Object.keys(ev.evidence).length) {
+      const parts = []
+      if (typeof ev.evidence.stdoutTail === 'string' && ev.evidence.stdoutTail) {
+        parts.push(`<div class="muted" style="margin-top:6px">stdoutTail</div><pre class="pre-box">${escapeHtml(ev.evidence.stdoutTail)}</pre>`)
+      }
+      if (typeof ev.evidence.stderrTail === 'string' && ev.evidence.stderrTail) {
+        parts.push(`<div class="muted" style="margin-top:6px">stderrTail</div><pre class="pre-box">${escapeHtml(ev.evidence.stderrTail)}</pre>`)
+      }
+      parts.push(`<pre class="pre-box" style="margin-top:6px">${escapeHtml(JSON.stringify(ev.evidence, null, 2))}</pre>`)
+      evBlock = `<details class="event-text"><summary>Evidence</summary>${parts.join('')}</details>`
+    }
+    return [
+      '<tr>',
+      `<td class="mono"><strong>${escapeHtml(ev.id)}</strong></td>`,
+      `<td>${renderBadge(ev.type, 'info')}</td>`,
+      `<td>${ev.required ? renderBadge('required', 'warn') : '<span class="muted">advisory</span>'}</td>`,
+      `<td>${renderBadge(ev.verdict.status, ev.verdict.tone)}</td>`,
+      `<td class="num">${scoreHtml}</td>`,
+      `<td class="num">${escapeHtml(formatMs(ev.durationMs))}</td>`,
+      `<td>${escapeHtml(ev.verdict.explain)}${evBlock}</td>`,
+      '</tr>'
+    ].join('')
+  }).join('')
+  return `<div class="table-wrap"><table><thead><tr><th>Evaluator</th><th>Type</th><th>Gate</th><th>Status</th><th class="num">Score</th><th class="num">Duration</th><th>Explain &amp; Evidence</th></tr></thead><tbody>${rows}</tbody></table></div>`
+}
+
+function renderEvalValidateHtml(artifact) {
+  const d = artifact.data
+  const rows = d.evaluators.length
+    ? d.evaluators.map(e =>
+      `<tr><td class="mono">${escapeHtml(e.id)}</td><td>${renderBadge(e.type, 'info')}</td><td>${e.required ? renderBadge('required', 'warn') : '<span class="muted">advisory</span>'}</td><td class="mono">${escapeHtml(e.scope ?? '—')}</td></tr>`
+    ).join('')
+    : '<tr><td colspan="4" class="muted">No evaluators.</td></tr>'
+  return [
+    '<section class="card"><div class="card-header"><span>Evaluation Spec Validation</span></div><div class="card-body">',
+    renderKvGrid([
+      ['Task', d.task],
+      ['Valid', d.valid ? 'true' : 'false'],
+      ['Evaluator Count', d.evaluatorCount],
+      ['Spec Hash', d.provenance?.specHash],
+      ['Spec Path', d.provenance?.specPath]
+    ]),
+    '</div></section>',
+    '<section class="card"><div class="card-header"><span>Evaluators</span></div>',
+    `<div class="table-wrap"><table><thead><tr><th>ID</th><th>Type</th><th>Gate</th><th>Scope</th></tr></thead><tbody>${rows}</tbody></table></div></section>`
+  ].join('\n')
+}
+
+function renderEvalEvaluateHtml(artifact) {
+  const d = artifact.data
+  return [
+    renderEvalVerdictBanner(d.verdict),
+    '<section class="card"><div class="card-header"><span>Evaluation Provenance</span></div><div class="card-body">',
+    renderKvGrid([
+      ['Task', d.task],
+      ['Result ID', d.provenance?.resultId],
+      ['Result Status', d.provenance?.resultStatus],
+      ['Duration', formatMs(d.provenance?.durationMs)],
+      ['Spec Hash', d.provenance?.specHash],
+      ['Spec Path', d.provenance?.specPath]
+    ]),
+    '</div></section>',
+    '<section class="card"><div class="card-header"><span>Evaluators</span></div>',
+    renderEvalEvaluatorsTable(d.evaluators),
+    '</section>'
+  ].join('\n')
+}
+
+function renderEvalCompareHtml(artifact) {
+  const d = artifact.data
+  const sections = [
+    renderEvalVerdictBanner(d.verdict),
+    '<section class="card"><div class="card-header"><span>Eval Comparison Metadata</span></div><div class="card-body">',
+    renderKvGrid([
+      ['Task', d.task],
+      ['Baseline', d.baseline],
+      ['Parent Session', d.provenance?.parent],
+      ['Arm Count', d.provenance?.armCount ?? d.arms.length],
+      ['Duration', formatMs(d.provenance?.durationMs)],
+      ['Spec Hash', d.provenance?.specHash],
+      ['Spec Path', d.provenance?.specPath]
+    ]),
+    '</div></section>'
+  ]
+
+  const armRows = d.arms.map(arm => {
+    const isBase = arm.name === d.baseline
+    const scoreHtml = arm.verdict.score === null ? '<span class="na">N/A</span>' : escapeHtml(arm.verdict.score)
+    return [
+      '<tr>',
+      `<td><strong>${escapeHtml(arm.name)}</strong>${isBase ? ` ${renderBadge('baseline', 'info')}` : ''}</td>`,
+      `<td class="mono">${escapeHtml(arm.resultId ?? '—')}</td>`,
+      `<td>${escapeHtml(arm.resultStatus ?? '—')}</td>`,
+      `<td>${renderBadge(arm.verdict.status, arm.verdict.tone)}</td>`,
+      `<td class="num">${scoreHtml}</td>`,
+      `<td>${escapeHtml(arm.verdict.explain)}</td>`,
+      '</tr>'
+    ].join('')
+  }).join('')
+  sections.push(
+    '<section class="card"><div class="card-header"><span>Arms Verdicts</span></div>',
+    `<div class="table-wrap"><table><thead><tr><th>Arm</th><th>Result ID</th><th>Result Status</th><th>Verdict</th><th class="num">Score</th><th>Explain</th></tr></thead><tbody>${armRows}</tbody></table></div></section>`
+  )
+
+  if (d.comparisons.length) {
+    const cmpRows = d.comparisons.map(cmp => {
+      const sv = cmp.singleVerdict ? renderBadge(cmp.singleVerdict.status, cmp.singleVerdict.tone) : '<span class="muted">—</span>'
+      const pv = cmp.pairwiseVerdict ? renderBadge(cmp.pairwiseVerdict.status, cmp.pairwiseVerdict.tone) : '<span class="muted">—</span>'
+      const av = cmp.admissionVerdict ? renderBadge(cmp.admissionVerdict.status, cmp.admissionVerdict.tone) : '<span class="muted">—</span>'
+      const gc = cmp.gateChange ? renderBadge(cmp.gateChange, cmp.gateChangeTone) : '<span class="muted">—</span>'
+      const pr = cmp.pareto ? renderBadge(cmp.pareto.relation, cmp.pareto.tone) : '<span class="muted">—</span>'
+      const opr = cmp.pareto?.observedRelation ? renderBadge(cmp.pareto.observedRelation, cmp.pareto.observedTone) : '<span class="muted">—</span>'
+      return `<tr><td><strong>${escapeHtml(cmp.name)}</strong></td><td>${sv}</td><td>${pv}</td><td>${av}</td><td>${gc}</td><td>${pr}</td><td>${opr}</td></tr>`
+    }).join('')
+    sections.push(
+      '<section class="card"><div class="card-header"><span>Treatment Comparisons</span></div>',
+      `<div class="table-wrap"><table><thead><tr><th>Treatment</th><th>Single</th><th>Pairwise</th><th>Admission</th><th>Gate Change</th><th>Pareto</th><th>Observed</th></tr></thead><tbody>${cmpRows}</tbody></table></div></section>`
+    )
+
+    const fmtDeltaCell = (val, unit = '') => {
+      if (val === null || val === undefined || !Number.isFinite(val)) return '<td class="num"><span class="na">N/A</span></td>'
+      const cls = val > 0 ? 'delta-pos' : val < 0 ? 'delta-neg' : ''
+      return `<td class="num"><span class="${cls}">${escapeHtml(formatSignedDelta(val, { unit }))}</span></td>`
+    }
+    const rdRows = d.comparisons.map(cmp => {
+      const rd = cmp.resourceDeltas
+      return [
+        '<tr>',
+        `<td><strong>${escapeHtml(cmp.name)}</strong></td>`,
+        fmtDeltaCell(rd.steps),
+        fmtDeltaCell(rd.modelCalls),
+        fmtDeltaCell(rd.toolCalls),
+        fmtDeltaCell(rd.toolErrors),
+        fmtDeltaCell(rd.durationMs, ' ms'),
+        ...TOKEN_FIELDS.map(f => fmtDeltaCell(rd.usage[f])),
+        '</tr>'
+      ].join('')
+    }).join('')
+    sections.push(
+      '<section class="card"><div class="card-header"><span>Resource Deltas (treatment - baseline)</span><span class="muted">Token columns kept strictly separate (reasoning is never summed into output).</span></div>',
+      `<div class="table-wrap"><table><thead><tr><th>Treatment</th><th class="num">Steps</th><th class="num">Model Calls</th><th class="num">Tool Calls</th><th class="num">Tool Err</th><th class="num">Duration</th>${TOKEN_FIELDS.map(f => `<th class="num">${escapeHtml(TOKEN_LABELS[f])}</th>`).join('')}</tr></thead><tbody>${rdRows}</tbody></table></div></section>`
+    )
+
+    for (const cmp of d.comparisons) {
+      if (cmp.pairwise.length) {
+        sections.push(
+          `<details class="card raw-drawer" open><summary>Pairwise Evaluators: ${escapeHtml(cmp.name)}</summary>`,
+          renderEvalEvaluatorsTable(cmp.pairwise),
+          '</details>'
+        )
+      }
+    }
+  }
+
+  for (const arm of d.arms) {
+    if (arm.evaluators.length) {
+      sections.push(
+        `<details class="card raw-drawer"><summary>Evaluators: ${escapeHtml(arm.name)} (${escapeHtml(arm.evaluators.length)})</summary>`,
+        renderEvalEvaluatorsTable(arm.evaluators),
+        '</details>'
+      )
+    }
+  }
+
+  return sections.join('\n')
+}
+
 function renderErrorHtml(artifact) {
-  return `<div class="banner error"><strong>Replay Error</strong><pre class="pre-box" style="margin-top:8px">${escapeHtml(artifact.data.message)}</pre></div>`
+  const label = artifact.producer === 'eval' ? 'Eval Error' : 'Replay Error'
+  return `<div class="banner error"><strong>${escapeHtml(label)}</strong><pre class="pre-box" style="margin-top:8px">${escapeHtml(artifact.data.message)}</pre></div>`
 }
 
 function buildClientPayload(artifact) {
@@ -1176,6 +1362,9 @@ export function renderHtml(artifact, { title } = {}) {
     case 'record': body = renderRecordHtml(artifact); break
     case 'fork': body = renderForkHtml(artifact); break
     case 'recorder': body = renderRecorderHtml(artifact); break
+    case 'eval-validate': body = renderEvalValidateHtml(artifact); break
+    case 'eval-evaluate': body = renderEvalEvaluateHtml(artifact); break
+    case 'eval-compare': body = renderEvalCompareHtml(artifact); break
     case 'error': body = renderErrorHtml(artifact); break
     default:
       throw new Error(`Unsupported artifact kind: ${String(artifact.kind)}`)
