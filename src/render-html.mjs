@@ -1263,6 +1263,7 @@ function renderRecordHtml(artifact) {
     '<section class="card"><div class="card-header"><span>Recording Summary</span></div><div class="card-body">',
     renderKvGrid([
       ['Session ID', d.id],
+      ...(d.task ? [['Task', d.task]] : []),
       ['Status / Reason', `${d.status} / ${d.reason ?? '—'}`],
       ['Root', d.root],
       ['Store', d.store],
@@ -1708,6 +1709,11 @@ export function renderHtml(artifact, { title } = {}) {
       throw new Error(`Unsupported artifact kind: ${String(artifact.kind)}`)
   }
 
+  const projectPill = artifact.project
+    ? `<span class="meta-pill">project: ${escapeHtml(artifact.project)}</span>`
+    : (Array.isArray(artifact.projects) && artifact.projects.length
+        ? `<span class="meta-pill">projects: ${escapeHtml(artifact.projects.join(', '))}${artifact.untaggedTaskCount > 0 ? ` (+${escapeHtml(artifact.untaggedTaskCount)} untagged)` : ''}</span>`
+        : '')
   const sessionPill = artifact.sessionId
     ? `<span class="meta-pill">${escapeHtml(artifact.sessionId)}</span><button type="button" class="small-btn" data-copy-text="${escapeHtml(artifact.sessionId)}">Copy ID</button>`
     : ''
@@ -1735,6 +1741,7 @@ export function renderHtml(artifact, { title } = {}) {
     `<span class="brand">${escapeHtml(title || 'DSH Reader')}</span>`,
     renderBadge(artifact.kind, 'info'),
     renderBadge(artifact.status, artifact.statusTone),
+    projectPill,
     sessionPill,
     enginePill,
     '</div>',

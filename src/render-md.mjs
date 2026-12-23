@@ -351,6 +351,7 @@ function renderRecordMd(artifact, title) {
   const lines = [heading(artifact, title), '']
   lines.push('| Field | Value |', '| --- | --- |')
   lines.push(`| id | ${mdCell(d.id)} |`)
+  if (d.task) lines.push(`| task | ${mdCell(d.task)} |`)
   lines.push(`| status / reason | ${mdCell(`${d.status} / ${d.reason ?? '—'}`)} |`)
   lines.push(`| root | ${mdCell(d.root)} |`)
   lines.push(`| store | ${mdCell(d.store)} |`)
@@ -681,21 +682,38 @@ function renderEvalAggregateMd(artifact, title) {
   return lines.join('\n') + '\n'
 }
 
+function renderProjectMetaMd(artifact) {
+  if (artifact.project) {
+    return `> **Project:** ${mdCode(artifact.project)}`
+  }
+  if (Array.isArray(artifact.projects) && artifact.projects.length) {
+    const extra = artifact.untaggedTaskCount > 0 ? ` (+${artifact.untaggedTaskCount} untagged)` : ''
+    return `> **Projects:** ${artifact.projects.map(mdCode).join(', ')}${extra}`
+  }
+  return ''
+}
+
 export function renderMarkdown(artifact, { title } = {}) {
+  let out
   switch (artifact.kind) {
-    case 'compare': return renderCompareMd(artifact, title)
+    case 'compare': out = renderCompareMd(artifact, title); break
     case 'inspect':
-    case 'replay': return renderTraceMd(artifact, title)
-    case 'run': return renderRunMd(artifact, title)
-    case 'record': return renderRecordMd(artifact, title)
-    case 'fork': return renderForkMd(artifact, title)
-    case 'recorder': return renderRecorderMd(artifact, title)
-    case 'eval-validate': return renderEvalValidateMd(artifact, title)
-    case 'eval-evaluate': return renderEvalEvaluateMd(artifact, title)
-    case 'eval-compare': return renderEvalCompareMd(artifact, title)
-    case 'eval-aggregate': return renderEvalAggregateMd(artifact, title)
-    case 'error': return renderErrorMd(artifact, title)
+    case 'replay': out = renderTraceMd(artifact, title); break
+    case 'run': out = renderRunMd(artifact, title); break
+    case 'record': out = renderRecordMd(artifact, title); break
+    case 'fork': out = renderForkMd(artifact, title); break
+    case 'recorder': out = renderRecorderMd(artifact, title); break
+    case 'eval-validate': out = renderEvalValidateMd(artifact, title); break
+    case 'eval-evaluate': out = renderEvalEvaluateMd(artifact, title); break
+    case 'eval-compare': out = renderEvalCompareMd(artifact, title); break
+    case 'eval-aggregate': out = renderEvalAggregateMd(artifact, title); break
+    case 'error': out = renderErrorMd(artifact, title); break
     default:
       throw new Error(`Unsupported artifact kind: ${String(artifact.kind)}`)
   }
+  const projectLine = renderProjectMetaMd(artifact)
+  if (!projectLine) return out
+  const nl = out.indexOf('\n')
+  if (nl < 0) return `${out}\n\n${projectLine}\n`
+  return `${out.slice(0, nl)}\n\n${projectLine}${out.slice(nl)}`
 }

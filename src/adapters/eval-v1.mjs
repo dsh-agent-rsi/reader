@@ -107,6 +107,17 @@ function paretoTone(relation) {
   }
 }
 
+function normalizeProjectMeta(raw) {
+  const project = typeof raw?.project === 'string' && raw.project.trim() ? raw.project.trim() : null
+  const projects = Array.isArray(raw?.projects)
+    ? raw.projects.filter(x => typeof x === 'string' && x.trim()).map(x => x.trim())
+    : []
+  const untaggedTaskCount = Number.isInteger(raw?.untaggedTaskCount) && raw.untaggedTaskCount >= 0
+    ? raw.untaggedTaskCount
+    : null
+  return { project, projects, untaggedTaskCount }
+}
+
 function normalizeValidate(raw) {
   const evaluators = Array.isArray(raw.evaluators)
     ? raw.evaluators.map(e => ({
@@ -123,6 +134,7 @@ function normalizeValidate(raw) {
     status: raw.valid ? 'valid' : 'invalid',
     statusTone: raw.valid ? 'ok' : 'error',
     sessionId: raw.task ?? null,
+    project: null,
     engineVersion: null,
     startedAt: null,
     finishedAt: null,
@@ -141,6 +153,7 @@ function normalizeValidate(raw) {
 function normalizeEvaluate(raw) {
   const verdict = normalizeVerdict(raw.verdict)
   const evaluators = Array.isArray(raw.evaluators) ? raw.evaluators.map(normalizeEvaluatorRow) : []
+  const { project } = normalizeProjectMeta(raw)
   return {
     producer: 'eval',
     schemaVersion: 1,
@@ -148,6 +161,7 @@ function normalizeEvaluate(raw) {
     status: verdict.status,
     statusTone: verdict.tone,
     sessionId: raw.provenance?.resultId ?? raw.task ?? null,
+    project,
     engineVersion: null,
     startedAt: null,
     finishedAt: null,
@@ -164,6 +178,7 @@ function normalizeEvaluate(raw) {
 
 function normalizeEvalCompare(raw) {
   const verdict = normalizeVerdict(raw.verdict)
+  const { project } = normalizeProjectMeta(raw)
   const arms = Array.isArray(raw.arms)
     ? raw.arms.map(arm => ({
       name: arm?.name ?? '(unknown)',
@@ -208,6 +223,7 @@ function normalizeEvalCompare(raw) {
     status: verdict.status,
     statusTone: verdict.tone,
     sessionId: raw.provenance?.parent ?? raw.task ?? null,
+    project,
     engineVersion: null,
     startedAt: null,
     finishedAt: null,
@@ -226,6 +242,7 @@ function normalizeEvalCompare(raw) {
 
 function normalizeEvalAggregate(raw) {
   const verdict = normalizeVerdict(raw.verdict)
+  const { project, projects, untaggedTaskCount } = normalizeProjectMeta(raw)
   const rawGroups = raw.groups && typeof raw.groups === 'object' && !Array.isArray(raw.groups)
     ? raw.groups
     : {}
@@ -266,6 +283,9 @@ function normalizeEvalAggregate(raw) {
     status: verdict.status,
     statusTone: verdict.tone,
     sessionId: raw.baseline ?? null,
+    project,
+    ...(projects.length > 0 && { projects }),
+    ...(untaggedTaskCount !== null && { untaggedTaskCount }),
     engineVersion: null,
     startedAt: null,
     finishedAt: null,

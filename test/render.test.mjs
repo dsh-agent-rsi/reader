@@ -557,3 +557,62 @@ test('orderDagNodes breaks cycles, preserves DFS child order, handles orphans, a
   }, { format: 'md' }).split('<summary>Raw JSON</summary>')[0]
   assert.ok(deepMd.includes('\u00a0\u00a0└─ [sub] c'))
 })
+
+test('replay and eval views render project/projects metadata with strict HTML and Markdown escaping', () => {
+  const recDoc = {
+    schemaVersion: 1,
+    producer: 'dsh-agent-rsi/replay',
+    action: 'record',
+    project: 'synth-speed',
+    task: 'speed-01',
+    id: 'session-1',
+    store: '/tmp/store',
+    root: '/tmp/repo',
+    status: 'completed',
+    reason: 'completed',
+    finalText: 'ok',
+    checkpoints: [],
+    missingCheckpoints: []
+  }
+  const recHtml = renderArtifact(recDoc, { format: 'html' })
+  assert.ok(recHtml.includes('project: synth-speed'))
+  assert.ok(recHtml.includes('Task'))
+  assert.ok(recHtml.includes('speed-01'))
+
+  const recMd = renderArtifact(recDoc, { format: 'md' }).split('<summary>Raw JSON</summary>')[0]
+  assert.ok(recMd.includes('> **Project:** `synth-speed`'))
+  assert.ok(recMd.includes('| task | speed-01 |'))
+
+  const mixedAgg = {
+    schemaVersion: 1,
+    producer: 'dsh-agent-rsi/eval',
+    action: 'aggregate',
+    projects: ['proj-a', '<img src=x onerror=alert(1)>'],
+    untaggedTaskCount: 2,
+    baseline: 'baseline',
+    taskCount: 4,
+    taskPassRule: 'all',
+    verdict: { status: 'pass', score: null, explain: 'ok' },
+    groups: {
+      baseline: {
+        name: 'baseline',
+        taskCount: 4,
+        repeatCount: 4,
+        binary: { pass: 4, fail: 0, total: 4, passRate: 1, strictPassRate: 1, flaky: false },
+        taskBinary: { pass: 4, total: 4 },
+        scores: {},
+        resources: {},
+        perTask: []
+      }
+    },
+    comparisons: [],
+    provenance: { configHash: null, configPath: null, durationMs: 1 }
+  }
+  const aggHtml = renderArtifact(mixedAgg, { format: 'html' })
+  assert.ok(aggHtml.includes('projects: proj-a, &lt;img src=x onerror=alert(1)&gt; (+2 untagged)'))
+  assert.equal(aggHtml.includes('<img src=x onerror=alert(1)>'), false)
+
+  const aggMd = renderArtifact(mixedAgg, { format: 'md' }).split('<summary>Raw JSON</summary>')[0]
+  assert.ok(aggMd.includes('> **Projects:** `proj-a`, `<img src=x onerror=alert(1)>` (+2 untagged)'))
+})
+

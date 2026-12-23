@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-23
+
+### Added
+- Extract and display optional `project` (plus `projects[]` / `untaggedTaskCount` on mixed `eval aggregate` outputs and `task` on `replay record`) across HTML topbars, Markdown headers, and the rebuilt DSH Web/Desktop plugin (`lib/client.js`), with strict HTML and Markdown escaping.
+
 ## [0.2.0] - 2026-12-22
 
 ### Added

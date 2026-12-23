@@ -258,6 +258,10 @@ function buildTraceHierarchy(events) {
   }
 }
 
+function normalizeProject(raw) {
+  return typeof raw?.project === 'string' && raw.project.trim() ? raw.project.trim() : null
+}
+
 function normalizeCompare(raw) {
   const armsRaw = Array.isArray(raw.arms) ? raw.arms : []
   const deltasRaw = Array.isArray(raw.comparison?.deltas) ? raw.comparison.deltas : []
@@ -306,6 +310,7 @@ function normalizeCompare(raw) {
     status: summaryStatus,
     statusTone: statusToTone(summaryStatus),
     sessionId: raw.parent ?? null,
+    project: normalizeProject(raw),
     engineVersion: raw.engineVersion ?? null,
     startedAt: raw.startedAt ?? null,
     finishedAt: raw.finishedAt ?? null,
@@ -340,6 +345,7 @@ function normalizeTrace(raw) {
     status: raw.partial ? 'partial' : 'history',
     statusTone: raw.partial ? 'warn' : 'info',
     sessionId: raw.id ?? null,
+    project: normalizeProject(raw),
     engineVersion: raw.engineVersion ?? null,
     startedAt: raw.startedAt ?? null,
     finishedAt: raw.finishedAt ?? null,
@@ -375,6 +381,7 @@ function normalizeRun(raw) {
     status: raw.status ?? 'unknown',
     statusTone: statusToTone(raw.status),
     sessionId: raw.id ?? null,
+    project: normalizeProject(raw),
     engineVersion: raw.engineVersion ?? null,
     startedAt: raw.startedAt ?? null,
     finishedAt: raw.finishedAt ?? null,
@@ -406,12 +413,14 @@ function normalizeRecord(raw) {
     status,
     statusTone: missing.length > 0 && status === 'completed' ? 'warn' : statusToTone(status),
     sessionId: raw.id ?? null,
+    project: normalizeProject(raw),
     engineVersion: raw.engineVersion ?? null,
     startedAt: raw.startedAt ?? null,
     finishedAt: raw.finishedAt ?? null,
     notRestored: [],
     data: {
       ...raw,
+      task: typeof raw.task === 'string' && raw.task.trim() ? raw.task.trim() : null,
       finalText: typeof raw.finalText === 'string' ? raw.finalText : '',
       checkpoints: Array.isArray(raw.checkpoints) ? raw.checkpoints : [],
       subagentCheckpoints,
@@ -429,6 +438,7 @@ function normalizeFork(raw) {
     status: raw.status ?? 'forked',
     statusTone: statusToTone(raw.status ?? 'forked'),
     sessionId: raw.id ?? null,
+    project: normalizeProject(raw),
     engineVersion: raw.engineVersion ?? null,
     startedAt: null,
     finishedAt: null,
@@ -446,6 +456,7 @@ function normalizeRecorder(raw) {
     status: 'configured',
     statusTone: 'info',
     sessionId: null,
+    project: normalizeProject(raw),
     engineVersion: null,
     startedAt: null,
     finishedAt: null,
