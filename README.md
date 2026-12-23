@@ -90,10 +90,10 @@ Output safety: `dsh-reader` refuses to overwrite its input file (even with `--fo
 
 | `action` | View |
 | --- | --- |
-| `compare` | A/B & A/A workbench: metadata, timing, stability cards, root & full-tree metrics/deltas (5 separate token fields, `null` shown as `N/A`), multi-agent DAG views, side-by-side `finalText` diff, `workspaceDiff` & `crossDiff` unified diff viewer with truncation alerts |
+| `compare` | A/B & A/A workbench: metadata (including optional `project` badge), timing, stability cards, root & full-tree metrics/deltas (5 separate token fields, `null` shown as `N/A`), multi-agent DAG views, side-by-side `finalText` diff, `workspaceDiff` & `crossDiff` unified diff viewer with truncation alerts |
 | `inspect` / `replay` | Sequential `Turn -> Step` timeline preserving exact `seq` order, multi-agent DAG & `subagentCheckpoints` views, filter bar (snapshots / tools / errors / keyword), Bash/PowerShell copyable `dsh-replay` commands (preserving `--store` when present), auto-expanded failed tool results, `--text` hint |
 | `run` | Single-branch summary, 5 separate token fields, full-tree metrics & subagent DAG, `timing`, `notRestored` banner, `finalText` |
-| `record` | Recording summary, `checkpoints` and `subagentCheckpoints` tables, highlighted `missingCheckpoints` table |
+| `record` | Recording summary (with optional `project` and `task` tags), `checkpoints` and `subagentCheckpoints` tables, highlighted `missingCheckpoints` table |
 | `fork` | Child session metadata, snapshot info, `notRestored` banner (`modelCalls: 0`) |
 | `recorder` | Generated patch path, store, and root |
 | error envelope | Formatted error card (`schemaVersion: 1`, `error.message`) |
@@ -102,13 +102,13 @@ Output safety: `dsh-reader` refuses to overwrite its input file (even with `--fo
 
 | `action` | View |
 | --- | --- |
-| `aggregate` | Multi-repeat reliability summary: verdict banner, metadata, group reliability table (pass rate, strict rate, Wilson 95% CI, flaky flag, task-level pass rate), treatment comparisons with exact one-sided McNemar, collapsible noise/reliability gates and dispersion stats |
-| `compare` | Verdict banner, provenance, arms verdicts table, treatment comparison matrix (`single` / `pairwise` / `admission` / `gateChange` / `pareto`), `resourceDeltas` table (including `resourceDeltas.tree` & `subagentCount`, 5 separate token fields, `null` shown as `N/A`), collapsible evaluator & pairwise evidence (including `winner` column) |
-| `evaluate` | Verdict banner, provenance, evaluators table with collapsible `evidence` (`stdoutTail` / `stderrTail` / JSON) |
+| `aggregate` | Multi-repeat reliability summary: verdict banner, metadata (`project`, `projects[]` & `untaggedTaskCount` badges on mixed runs), group reliability table (pass rate, strict rate, `err:N` / `inc:N` integrity badges, Wilson 95% CI, flaky flag, task-level pass rate), treatment comparisons with exact one-sided McNemar and conditional escaped `Regression` column (`regression` rate/count, `strictRegressionRate` when different, and `regressedTaskIds`), collapsible noise/reliability gates and dispersion stats |
+| `compare` | Verdict banner, provenance (with optional `project` badge), arms verdicts table, treatment comparison matrix (`single` / `pairwise` / `admission` / `gateChange` / `pareto`), `resourceDeltas` table (including `resourceDeltas.tree` & `subagentCount`, 5 separate token fields, `null` shown as `N/A`), collapsible evaluator & pairwise evidence (including `winner` column) |
+| `evaluate` | Verdict banner, provenance (with optional `project` badge), evaluators table with collapsible `evidence` (`stdoutTail` / `stderrTail` / JSON) |
 | `validate` | Spec validation summary & evaluators table |
 | error envelope | Formatted Eval error card (`producer: "dsh-agent-rsi/eval"`, `error.message`) |
 
-All views include a collapsible **Raw JSON** drawer.
+All views include a collapsible **Raw JSON** drawer (and the DSH Web/Desktop plugin bundle mirrors HTML rendering).
 
 ## Security model
 

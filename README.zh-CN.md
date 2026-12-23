@@ -90,10 +90,10 @@ dsh-reader fixtures/inspect.replay.json --title "会话排查记录" --out trace
 
 | `action` | 视图 |
 | --- | --- |
-| `compare` | A/B & A/A 对比工作台：实验元信息、耗时拆分、稳定性卡片、根与全树指标及差值总表（Token 五列独立、`null` 显示 `N/A`）、多代理 DAG 视图、`finalText` 并排对照与行级差异、`workspaceDiff` 与 `crossDiff` 高亮查看器（含截断告警） |
+| `compare` | A/B & A/A 对比工作台：实验元信息（含可选 `project` 徽标）、耗时拆分、稳定性卡片、根与全树指标及差值总表（Token 五列独立、`null` 显示 `N/A`）、多代理 DAG 视图、`finalText` 并排对照与行级差异、`workspaceDiff` 与 `crossDiff` 高亮查看器（含截断告警） |
 | `inspect` / `replay` | 严格保持原始 `seq` 顺序的 `Turn -> Step` 时间轴、多代理 DAG 与 `subagentCheckpoints` 视图、过滤栏（仅快照 / 仅工具 / 仅错误 / 关键词）、支持 Bash/PowerShell 切换并自动携带 `--store` 的复制命令、失败工具默认展开标红、`--text` 未导出提示 |
 | `run` | 单分支执行摘要、五列独立 Token、全树指标与子代理 DAG、`timing`、`notRestored` 边界提示与 `finalText` |
-| `record` | 录制摘要、`checkpoints` 与 `subagentCheckpoints` 列表及置顶 `missingCheckpoints` 告警表 |
+| `record` | 录制摘要（含可选 `project` 与 `task` 标签）、`checkpoints` 与 `subagentCheckpoints` 列表及置顶 `missingCheckpoints` 告警表 |
 | `fork` | 子会话信息、快照元数据、`notRestored` 边界提示（`modelCalls: 0`） |
 | `recorder` | 生成的 patch 路径、`store` 与 `root` |
 | error envelope | 醒目错误卡片（`schemaVersion: 1`，`error.message`） |
@@ -102,13 +102,13 @@ dsh-reader fixtures/inspect.replay.json --title "会话排查记录" --out trace
 
 | `action` | 视图 |
 | --- | --- |
-| `aggregate` | 多次重复实验可靠性汇总：顶层判定横幅、元信息、分组可靠性表（通过率、严格通过率、Wilson 95% 置信区间、`flaky` 标记与任务级通过率）、任务级单侧 McNemar 对比、可折叠噪声/可靠性门禁与离散度统计 |
-| `compare` | 顶层判定横幅、溯源信息、各臂判定表、候选对比矩阵（`single` / `pairwise` / `admission` / `gateChange` / `pareto`）、`resourceDeltas` 表（含 `resourceDeltas.tree` 与 `subagentCount`，Token 五列独立、`null` 显示 `N/A`）及可折叠评测器/Pairwise 证据（含 `winner` 列） |
-| `evaluate` | 顶层判定横幅、溯源信息与评测器详情表（可展开 `evidence` / `stdoutTail` / `stderrTail`） |
+| `aggregate` | 多次重复实验可靠性汇总：顶层判定横幅、元信息（混跑时展示 `project` / `projects[]` / `untaggedTaskCount` 徽标）、分组可靠性表（通过率、严格通过率、`err:N` / `inc:N` 完整性徽标、Wilson 95% 置信区间、`flaky` 标记与任务级通过率）、任务级单侧 McNemar 对比与条件显示的转义 `Regression` 列（展示退化率/计数、不同值时的 `strictRegressionRate` 与 `regressedTaskIds`）、可折叠噪声/可靠性门禁与离散度统计 |
+| `compare` | 顶层判定横幅、溯源信息（含可选 `project` 徽标）、各臂判定表、候选对比矩阵（`single` / `pairwise` / `admission` / `gateChange` / `pareto`）、`resourceDeltas` 表（含 `resourceDeltas.tree` 与 `subagentCount`，Token 五列独立、`null` 显示 `N/A`）及可折叠评测器/Pairwise 证据（含 `winner` 列） |
+| `evaluate` | 顶层判定横幅、溯源信息（含可选 `project` 徽标）与评测器详情表（可展开 `evidence` / `stdoutTail` / `stderrTail`） |
 | `validate` | 评测规范校验摘要与评测器列表 |
 | error envelope | Eval 错误卡片（`producer: "dsh-agent-rsi/eval"`，`error.message`） |
 
-所有视图底部均附带默认折叠的「原始 JSON」抽屉。
+所有视图底部均附带默认折叠的「原始 JSON」抽屉（DSH Web/Desktop 插件产物同步支持上述渲染）。
 
 ## 安全模型
 
