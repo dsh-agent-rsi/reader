@@ -262,6 +262,25 @@ function normalizeEvalAggregate(raw) {
   const comparisons = Array.isArray(raw.comparisons)
     ? raw.comparisons.map(cmp => {
       const m = cmp?.mcnemar && typeof cmp.mcnemar === 'object' ? cmp.mcnemar : null
+      const r = cmp?.regression && typeof cmp.regression === 'object' && !Array.isArray(cmp.regression)
+        ? cmp.regression
+        : null
+      const regression = r
+        ? {
+          pairedTasks: Number.isFinite(r.pairedTasks) ? r.pairedTasks : 0,
+          excludedTasks: Number.isFinite(r.excludedTasks) ? r.excludedTasks : 0,
+          completePairs: typeof r.completePairs === 'boolean' ? r.completePairs : null,
+          baselinePassCount: Number.isFinite(r.baselinePassCount) ? r.baselinePassCount : 0,
+          strictBaselinePassCount: Number.isFinite(r.strictBaselinePassCount) ? r.strictBaselinePassCount : 0,
+          regressedCount: Number.isFinite(r.regressedCount) ? r.regressedCount : 0,
+          nonPassFromPassCount: Number.isFinite(r.nonPassFromPassCount) ? r.nonPassFromPassCount : 0,
+          fixedCount: Number.isFinite(r.fixedCount) ? r.fixedCount : 0,
+          regressionRate: Number.isFinite(r.regressionRate) ? r.regressionRate : null,
+          strictRegressionRate: Number.isFinite(r.strictRegressionRate) ? r.strictRegressionRate : null,
+          regressedTaskIds: Array.isArray(r.regressedTaskIds) ? r.regressedTaskIds.filter(x => typeof x === 'string') : [],
+          nonPassFromPassTaskIds: Array.isArray(r.nonPassFromPassTaskIds) ? r.nonPassFromPassTaskIds.filter(x => typeof x === 'string') : []
+        }
+        : null
       return {
         name: cmp?.name ?? '(unknown)',
         verdict: normalizeVerdict(cmp?.verdict),
@@ -271,6 +290,7 @@ function normalizeEvalAggregate(raw) {
             tone: verdictToTone(m.status)
           }
           : null,
+        regression,
         gates: Array.isArray(cmp?.gates) ? cmp.gates.map(normalizeEvaluatorRow) : []
       }
     })

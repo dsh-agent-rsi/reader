@@ -645,21 +645,54 @@ function renderEvalAggregateMd(artifact, title) {
     const label = g.name === d.baseline ? `${g.name} (baseline)` : g.name
     const b = g.binary ?? {}
     const tb = g.taskBinary ?? {}
-    lines.push(`| ${mdCell(label)} | ${mdCell(g.taskCount)} | ${mdCell(g.repeatCount)} | ${mdCell(`${b.pass ?? 0}/${b.total ?? 0}`)} | ${mdCell(formatRateMd(b.passRate))} | ${mdCell(formatRateMd(b.strictPassRate))} | ${mdCell(formatWilsonMd(b.wilson95))} | ${b.flaky ? 'flaky' : 'stable'} | ${mdCell(`${tb.pass ?? 0}/${tb.total ?? 0}`)} |`)
+    const errCount = b.error ?? 0
+    const incCount = (b.inconclusive ?? 0) + (b.skipped ?? 0)
+    const statusParts = [
+      b.flaky ? 'flaky' : 'stable',
+      errCount > 0 ? `err:${errCount}` : '',
+      incCount > 0 ? `inc:${incCount}` : ''
+    ].filter(Boolean).join(', ')
+    lines.push(`| ${mdCell(label)} | ${mdCell(g.taskCount)} | ${mdCell(g.repeatCount)} | ${mdCell(`${b.pass ?? 0}/${b.total ?? 0}`)} | ${mdCell(formatRateMd(b.passRate))} | ${mdCell(formatRateMd(b.strictPassRate))} | ${mdCell(formatWilsonMd(b.wilson95))} | ${mdCell(statusParts)} | ${mdCell(`${tb.pass ?? 0}/${tb.total ?? 0}`)} |`)
   }
   lines.push('')
 
   if (d.comparisons.length) {
+    const hasRegression = d.comparisons.some(cmp => cmp.regression !== null && cmp.regression !== undefined)
     lines.push('## Treatment Comparisons', '')
-    lines.push('| Treatment | Verdict | McNemar | Discordant | p-value | Power | Explain |')
-    lines.push('| --- | --- | --- | --- | --- | --- | --- |')
+    lines.push(
+      hasRegression
+        ? '| Treatment | Verdict | McNemar | Discordant | p-value | Power | Regression | Explain |'
+        : '| Treatment | Verdict | McNemar | Discordant | p-value | Power | Explain |'
+    )
+    lines.push(
+      hasRegression
+        ? '| --- | --- | --- | --- | --- | --- | --- | --- |'
+        : '| --- | --- | --- | --- | --- | --- | --- |'
+    )
     for (const cmp of d.comparisons) {
       const m = cmp.mcnemar
       const mStatus = m ? m.status : '—'
       const mCounts = m ? `b=${m.b ?? 0}, c=${m.c ?? 0} (d=${m.discordant ?? 0})` : '—'
       const mP = m ? formatPValueMd(m.pValue) : '—'
       const mPower = m ? (m.underpowered ? 'underpowered' : (m.significant ? 'significant' : 'not sig')) : '—'
-      lines.push(`| ${mdCell(cmp.name)} | ${mdCell(cmp.verdict.status)} | ${mdCell(mStatus)} | ${mdCell(mCounts)} | ${mdCell(mP)} | ${mdCell(mPower)} | ${mdCell(cmp.verdict.explain)} |`)
+      let regCell = ''
+      if (hasRegression) {
+        const reg = cmp.regression
+        if (!reg) {
+          regCell = ' — |'
+        } else {
+          const rate = formatRateMd(reg.regressionRate)
+          const main = `${rate} (${reg.regressedCount}/${reg.baselinePassCount})`
+          const strictDiff = reg.strictRegressionRate !== null && reg.strictRegressionRate !== reg.regressionRate
+          const strictPart = strictDiff ? ` · strict: ${formatRateMd(reg.strictRegressionRate)}` : ''
+          const hintIds = reg.regressedTaskIds.length
+            ? reg.regressedTaskIds
+            : (strictDiff && reg.nonPassFromPassTaskIds?.length ? reg.nonPassFromPassTaskIds : [])
+          const taskHint = hintIds.length ? ` [${hintIds.join(', ')}]` : ''
+          regCell = ` ${mdCell(main + strictPart + taskHint)} |`
+        }
+      }
+      lines.push(`| ${mdCell(cmp.name)} | ${mdCell(cmp.verdict.status)} | ${mdCell(mStatus)} | ${mdCell(mCounts)} | ${mdCell(mP)} | ${mdCell(mPower)} |${regCell} ${mdCell(cmp.verdict.explain)} |`)
     }
     lines.push('')
 

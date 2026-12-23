@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-23
+
+### Added
+- Render optional paired `regression` rates/counts (including `strictRegressionRate` when it differs and escaped `regressedTaskIds`) as a conditional `Regression` column in `eval-aggregate` HTML and Markdown reports.
+- Display evaluation integrity badges (`err:N`, `inc:N`) in the `Group Reliability` table when error, inconclusive, or skipped runs are present, and rebuild `lib/client.js`.
+
 ## [0.2.1] - 2026-12-23
 
 ### Added

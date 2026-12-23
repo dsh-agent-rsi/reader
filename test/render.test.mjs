@@ -616,3 +616,44 @@ test('replay and eval views render project/projects metadata with strict HTML an
   assert.ok(aggMd.includes('> **Projects:** `proj-a`, `<img src=x onerror=alert(1)>` (+2 untagged)'))
 })
 
+test('eval-aggregate renders regression column and integrity badges with strict escaping and stays hidden when absent', () => {
+  const agg = JSON.parse(loadFixture('eval-aggregate.eval.json'))
+  // Legacy artifact without regression omits the column
+  const legacyHtml = renderArtifact(agg, { format: 'html' })
+  assert.equal(legacyHtml.includes('<th>Regression</th>'), false)
+  const legacyMd = renderArtifact(agg, { format: 'md' }).split('<summary>Raw JSON</summary>')[0]
+  assert.equal(legacyMd.includes('| Regression |'), false)
+
+  agg.groups.concise.binary.error = 2
+  agg.groups.concise.binary.inconclusive = 1
+  agg.comparisons[0].regression = {
+    pairedTasks: 4,
+    excludedTasks: 1,
+    completePairs: false,
+    baselinePassCount: 2,
+    strictBaselinePassCount: 3,
+    regressedCount: 1,
+    nonPassFromPassCount: 2,
+    fixedCount: 1,
+    regressionRate: 0.5,
+    strictRegressionRate: 2 / 3,
+    regressedTaskIds: ['t-bad', '<script>xss()</script>'],
+    nonPassFromPassTaskIds: ['t-bad', '<script>xss()</script>', 't-err']
+  }
+
+  const html = renderArtifact(agg, { format: 'html' })
+  assert.ok(html.includes('<th>Regression</th>'))
+  assert.ok(html.includes('50.0% (1/2)'))
+  assert.ok(html.includes('strict: 66.7%'))
+  assert.ok(html.includes('err:2'))
+  assert.ok(html.includes('inc:1'))
+  assert.ok(html.includes('&lt;script&gt;xss()&lt;/script&gt;'))
+  assert.equal(html.includes('<script>xss()</script>'), false)
+
+  const md = renderArtifact(agg, { format: 'md' }).split('<summary>Raw JSON</summary>')[0]
+  assert.ok(md.includes('| Regression |'))
+  assert.ok(md.includes('50.0% (1/2) · strict: 66.7%'))
+  assert.ok(md.includes('err:2, inc:1'))
+  assert.equal(md.includes('<script>xss()</script>'), false)
+})
+

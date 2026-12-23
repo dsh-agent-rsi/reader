@@ -1602,7 +1602,13 @@ function renderEvalAggregateHtml(artifact) {
     const isBase = g.name === d.baseline
     const b = g.binary ?? {}
     const tb = g.taskBinary ?? {}
-    const flakyBadge = b.flaky ? renderBadge('flaky', 'warn') : renderBadge('stable', 'ok')
+    const errCount = b.error ?? 0
+    const incCount = (b.inconclusive ?? 0) + (b.skipped ?? 0)
+    const statusBadges = [
+      b.flaky ? renderBadge('flaky', 'warn') : renderBadge('stable', 'ok'),
+      errCount > 0 ? renderBadge(`err:${errCount}`, 'error') : '',
+      incCount > 0 ? renderBadge(`inc:${incCount}`, 'warn') : ''
+    ].filter(Boolean).join(' ')
     return [
       '<tr>',
       `<td><strong>${escapeHtml(g.name)}</strong>${isBase ? ` ${renderBadge('baseline', 'info')}` : ''}</td>`,
@@ -1612,7 +1618,7 @@ function renderEvalAggregateHtml(artifact) {
       `<td class="num">${fmtOpt(formatRate(b.passRate))}</td>`,
       `<td class="num">${fmtOpt(formatRate(b.strictPassRate))}</td>`,
       `<td class="mono">${fmtOpt(formatWilson(b.wilson95))}</td>`,
-      `<td>${flakyBadge}</td>`,
+      `<td>${statusBadges}</td>`,
       `<td class="num">${escapeHtml(`${tb.pass ?? 0}/${tb.total ?? 0}`)}</td>`,
       '</tr>'
     ].join('')
@@ -1623,6 +1629,20 @@ function renderEvalAggregateHtml(artifact) {
   )
 
   if (d.comparisons.length) {
+    const hasRegression = d.comparisons.some(cmp => cmp.regression !== null && cmp.regression !== undefined)
+    const formatRegressionCell = reg => {
+      if (!reg) return '<span class="muted">—</span>'
+      const rate = formatRate(reg.regressionRate)
+      const main = rate === null ? `N/A (${reg.regressedCount}/${reg.baselinePassCount})` : `${rate} (${reg.regressedCount}/${reg.baselinePassCount})`
+      const strictDiff = reg.strictRegressionRate !== null && reg.strictRegressionRate !== reg.regressionRate
+      const strictPart = strictDiff ? ` · strict: ${formatRate(reg.strictRegressionRate)}` : ''
+      const hintIds = reg.regressedTaskIds.length
+        ? reg.regressedTaskIds
+        : (strictDiff && reg.nonPassFromPassTaskIds?.length ? reg.nonPassFromPassTaskIds : [])
+      const taskHint = hintIds.length ? ` [${hintIds.join(', ')}]` : ''
+      const tone = reg.regressedCount > 0 ? 'error' : (reg.nonPassFromPassCount > 0 || reg.completePairs === false ? 'warn' : (rate === null ? 'neutral' : 'ok'))
+      return `${renderBadge(main + strictPart, tone)}${taskHint ? ` <span class="mono muted">${escapeHtml(taskHint)}</span>` : ''}`
+    }
     const cmpRows = d.comparisons.map(cmp => {
       const m = cmp.mcnemar
       const mStatus = m ? renderBadge(m.status, m.tone) : '<span class="muted">—</span>'
@@ -1631,6 +1651,7 @@ function renderEvalAggregateHtml(artifact) {
       const mPower = m
         ? (m.underpowered ? renderBadge('underpowered', 'warn') : (m.significant ? renderBadge('significant', 'ok') : '<span class="muted">not sig</span>'))
         : '<span class="muted">—</span>'
+      const regTd = hasRegression ? `<td>${formatRegressionCell(cmp.regression)}</td>` : ''
       return [
         '<tr>',
         `<td><strong>${escapeHtml(cmp.name)}</strong></td>`,
@@ -1639,13 +1660,15 @@ function renderEvalAggregateHtml(artifact) {
         `<td class="mono">${mCounts}</td>`,
         `<td class="mono">${mP}</td>`,
         `<td>${mPower}</td>`,
+        regTd,
         `<td>${escapeHtml(cmp.verdict.explain)}</td>`,
         '</tr>'
       ].join('')
     }).join('')
+    const regTh = hasRegression ? '<th>Regression</th>' : ''
     sections.push(
       '<section class="card"><div class="card-header"><span>Treatment Comparisons (Task-level Exact One-sided McNemar)</span></div>',
-      `<div class="table-wrap"><table><thead><tr><th>Treatment</th><th>Verdict</th><th>McNemar</th><th>Discordant</th><th class="num">p-value</th><th>Power</th><th>Explain</th></tr></thead><tbody>${cmpRows}</tbody></table></div></section>`
+      `<div class="table-wrap"><table><thead><tr><th>Treatment</th><th>Verdict</th><th>McNemar</th><th>Discordant</th><th class="num">p-value</th><th>Power</th>${regTh}<th>Explain</th></tr></thead><tbody>${cmpRows}</tbody></table></div></section>`
     )
 
     for (const cmp of d.comparisons) {
