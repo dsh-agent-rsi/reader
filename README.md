@@ -22,7 +22,9 @@
 
 # DSH Reader
 
-Read-only human viewer and report generator for [`@dsh-agent-rsi/replay`](https://github.com/dsh-agent-rsi/replay) and [`@dsh-agent-rsi/eval`](https://github.com/dsh-agent-rsi/eval) JSON v1 artifacts — including multi-agent DAGs, full-tree metrics, and `subagentCheckpoints` views.
+The **shared human and AI review layer** of [DSH Agent RSI](https://github.com/dsh-agent-rsi) — an AI-first, agent-native experimental infrastructure for recursive self-improvement ([Design Philosophy](https://dsh-agent-rsi.github.io/introduction/design-philosophy.html)).
+
+Read-only viewer and report generator for [`@dsh-agent-rsi/replay`](https://github.com/dsh-agent-rsi/replay) and [`@dsh-agent-rsi/eval`](https://github.com/dsh-agent-rsi/eval) JSON v1 artifacts — including multi-agent DAGs, full-tree metrics, and `subagentCheckpoints` views. Reader renders human-readable HTML/Markdown for supervision and debugging; machine-readable experimental data comes directly from `replay`, `eval`, and `orchestrator`.
 
 > Zero runtime dependencies (`node:*`-free ESM core in `src/`). Strictly read-only: never invokes `dsh` or `git`, never touches `$DSH_HOME`, and never makes network requests. Web/Desktop previews render inside an XSS-isolated `<iframe sandbox="allow-scripts" srcdoc="...">`.
 

@@ -22,7 +22,9 @@
 
 # DSH Reader
 
-面向人类审阅者的只读可视化报告器与静态阅读器，用于快速阅读 [`@dsh-agent-rsi/replay`](https://github.com/dsh-agent-rsi/replay) 和 [`@dsh-agent-rsi/eval`](https://github.com/dsh-agent-rsi/eval) 生成的 JSON v1 产物（含多代理 DAG、全树指标与 `subagentCheckpoints` 视图）。
+[DSH Agent RSI](https://github.com/dsh-agent-rsi)（AI-first、Agent-native 递归自我改进实验基础设施）的**AI 与人类共享的实验结果审查层**（详见[设计理念](https://dsh-agent-rsi.github.io/zh-CN/introduction/design-philosophy.html)）。
+
+只读可视化报告器与静态阅读器，用于渲染 [`@dsh-agent-rsi/replay`](https://github.com/dsh-agent-rsi/replay) 和 [`@dsh-agent-rsi/eval`](https://github.com/dsh-agent-rsi/eval) 生成的 JSON v1 产物（含多代理 DAG、全树指标与 `subagentCheckpoints` 视图）。Reader 服务于监督、调试与结果理解；机器可读原始实验数据由 `replay`、`eval` 与 `orchestrator` 直接提供。
 
 > 零运行时依赖（`src/` 核心不依赖任何 `node:*` 内置模块）。严格只读：永不调用 `dsh` / `git`，永不直接读取 `$DSH_HOME`，不发起任何网络请求。Web/Desktop 预览通过 `<iframe sandbox="allow-scripts" srcdoc="...">` 实现 XSS 隔离。
 
